@@ -1,0 +1,320 @@
+"""Tests Lot 8 : mode drain, sauvegarde/restauration locale backup, import yt_cookies + santé auth, historique VODs, rollback descriptions OCR."""
+
+import json
+import logging
+import os
+import sys
+import urllib.error
+import urllib.request
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+import retro_chapitres
+import web_ui
+
+
+def _demarrer_webui_isole(tmp_path, orch_mod=None):
+    cfg_dir = tmp_path / "cfg"
+    data_dir = tmp_path / "data"
+    cfg_dir.mkdir(parents=True, exist_ok=True)
+    data_dir.mkdir(parents=True, exist_ok=True)
+
+    if orch_mod is None:
+        (cfg_dir / "config.json").write_text(json.dumps({"base_dir": str(data_dir), "youtube_quota_journalier": 10000}), encoding="utf-8")
+        (cfg_dir / "streamers.json").write_text(json.dumps({"streamers": []}), encoding="utf-8")
+        (cfg_dir / "secrets.json").write_text(json.dumps({}), encoding="utf-8")
+
+    old_env = {k: os.environ.get(k) for k in ("ORCH_CONFIG_DIR", "ORCH_STATE_DIR", "ORCH_SECRETS_DIR", "ORCH_LOG_DIR", "ORCH_DATA_DIR", "ORCH_WEB_TOKEN")}
+    os.environ["ORCH_CONFIG_DIR"] = str(cfg_dir)
+    os.environ["ORCH_STATE_DIR"] = str(cfg_dir)
+    os.environ["ORCH_SECRETS_DIR"] = str(cfg_dir)
+    os.environ["ORCH_LOG_DIR"] = str(tmp_path / "logs")
+    os.environ["ORCH_DATA_DIR"] = str(data_dir)
+    os.environ.pop("ORCH_WEB_TOKEN", None)
+
+    srv = web_ui.ServeurWebUI(host="127.0.0.1", port=0, orchestrateur_mod=orch_mod, auth_token="")
+    srv.demarrer()
+    port = srv.httpd.server_address[1]
+    return srv, f"http://127.0.0.1:{port}", cfg_dir, old_env
+
+
+def _arreter_webui_isole(srv, old_env):
+    srv.arreter()
+    for k, v in old_env.items():
+        if v is None:
+            os.environ.pop(k, None)
+        else:
+            os.environ[k] = v
+
+
+def _post_json(url, payload):
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=5) as r:
+        return r.status, json.loads(r.read().decode("utf-8"))
+
+
+def test_mode_drain_bloque_nouveau_live_et_notifie_quand_libre(tmp_path):
+    """Vérifie le mode drain : refuse nouvelles captures, bascule drain_pret=True quand les lives finissent et notifie 1 fois."""
+    base_dir = tmp_path / "rec"
+    base_dir.mkdir(parents=True, exist_ok=True)
+    cfg_path = tmp_path / "config.json"
+    cfg_path.write_text(json.dumps({"base_dir": str(base_dir), "web_ui_activer": False}), encoding="utf-8")
+    streamers_path = tmp_path / "streamers.json"
+    streamers_path.write_text(json.dumps({"streamers": []}), encoding="utf-8")
+
+    sys.modules.pop("orchestrateur", None)
+    orig_exists = os.path.exists
+    real_open = open
+
+    def fake_exists(p):
+        if os.path.basename(str(p)) == "secrets.json":
+            return False
+        return orig_exists(p)
+
+    def fake_open(file, *args, **kwargs):
+        if os.path.basename(str(file)) == "config.json" and (not args or "r" in str(args[0])):
+            return real_open(cfg_path, *args, **kwargs)
+        return real_open(file, *args, **kwargs)
+
+    with (
+        patch("os.path.exists", side_effect=fake_exists),
+        patch("builtins.open", side_effect=fake_open),
+        patch("logging.handlers.RotatingFileHandler", return_value=logging.NullHandler()),
+    ):
+        import orchestrateur as orch
+
+    orch.FICHIER_CONFIG = str(cfg_path)
+    orch.FICHIER_SECRETS = str(tmp_path / "secrets.json")
+    orch.FICHIER_STREAMERS = str(streamers_path)
+    orch.FICHIER_HISTORIQUE = str(tmp_path / "historique_vods.json")
+    orch.FICHIER_VODS_IGNOREES = str(tmp_path / "vods_ignorees.json")
+    orch.FICHIER_STATE = str(tmp_path / "state.json")
+    orch.FICHIER_QUOTA = str(tmp_path / "quota_usage.json")
+    orch.BASE_DIR = str(base_dir)
+    orch.DIR_QUEUE = str(base_dir / "upload_queue")
+    orch.DIR_FAILED = str(base_dir / "failed_uploads")
+    orch.DIR_FINAL = str(base_dir / "final_vods")
+
+    notifs = []
+    orch.discord_notifier.notifier_demarrage_arret = lambda action, os_i, libre: notifs.append(action) or True
+
+    srv, base, _cfg, old_env = _demarrer_webui_isole(tmp_path, orch_mod=orch)
+    try:
+        # Simule un enregistrement actif
+        orch.enregistrements_en_cours["MN3_chzzk"] = {
+            "processus": MagicMock(),
+            "meta": {"nom": "MN3", "plateforme": "chzzk", "fichier_actif": "", "debut_timestamp": 0},
+        }
+        code, res = _post_json(f"{base}/api/actions/drain", {"enabled": True})
+        assert code == 200
+        assert res["mode_drain"] is True
+        assert res["drain_pret"] is False
+        assert notifs == []
+
+        # Une nouvelle capture doit être refusée immédiatement en mode drain
+        with patch.object(orch, "lancer_processus_enregistrement") as m_launch:
+            orch.demarrer_enregistrement_live(
+                "Proud_chzzk",
+                {"nom": "Proud", "plateforme": "chzzk", "id_ou_url": "abc"},
+            )
+            m_launch.assert_not_called()
+
+        # L'enregistrement se termine -> /api/status passe drain_pret=True et notifie 1 seule fois
+        orch.enregistrements_en_cours.clear()
+        with urllib.request.urlopen(f"{base}/api/status", timeout=5) as r:
+            st1 = json.loads(r.read().decode("utf-8"))
+        assert st1["mode_drain"] is True
+        assert st1["drain_pret"] is True
+        assert len(notifs) == 1
+
+        # Second polling -> anti-spam : toujours 1 seule notification
+        with urllib.request.urlopen(f"{base}/api/status", timeout=5) as r:
+            st2 = json.loads(r.read().decode("utf-8"))
+        assert st2["drain_pret"] is True
+        assert len(notifs) == 1
+
+        # Désactivation du mode drain
+        _, res_off = _post_json(f"{base}/api/actions/drain", {"enabled": False})
+        assert res_off["mode_drain"] is False
+        assert res_off["drain_pret"] is False
+    finally:
+        orch.enregistrements_en_cours.clear()
+        orch.mode_drain_actif = False
+        _arreter_webui_isole(srv, old_env)
+
+
+def test_cookies_import_et_sante_auth_sans_fuite_secrets(tmp_path):
+    """Teste POST /api/actions/cookies/import et GET /api/health (auth_sante) sans exposer aucune valeur secrète."""
+    srv, base, cfg_dir, old_env = _demarrer_webui_isole(tmp_path)
+    try:
+        # Place un faux token OAuth avec refresh_token pour vérifier l'inspection sans fuite
+        (cfg_dir / "yt_chapters_token.json").write_text(
+            json.dumps({"token": "SUPER_SECRET_ACCESS_999", "refresh_token": "SUPER_SECRET_REFRESH_888"}),
+            encoding="utf-8",
+        )
+        (cfg_dir / "client_secrets.json").write_text(json.dumps({"installed": {"client_secret": "TOP_SECRET_CS"}}), encoding="utf-8")
+
+        with urllib.request.urlopen(f"{base}/api/health?minutes=5", timeout=5) as r:
+            raw_health = r.read().decode("utf-8")
+        assert "SUPER_SECRET" not in raw_health
+        assert "TOP_SECRET_CS" not in raw_health
+        h = json.loads(raw_health)
+        items = {it["id"]: it for it in h["auth_sante"]["items"]}
+        assert items["yt_cookies"]["statut"] == "absent"
+        assert items["yt_chapters_token"]["statut"] == "ok"
+        assert items["client_secrets"]["statut"] == "ok"
+
+        # Format invalide -> 400
+        with pytest.raises(urllib.error.HTTPError) as exc:
+            _post_json(f"{base}/api/actions/cookies/import", {"filename": "bad.txt", "content_text": "pas des cookies"})
+        assert exc.value.code == 400
+
+        # Import Netscape valide -> 200 + écriture yt_cookies.txt + maj config.json
+        netscape = (
+            "# Netscape HTTP Cookie File\n"
+            ".youtube.com\tTRUE\t/\tTRUE\t2000000000\tSID\tfake_sid_value_123\n"
+            ".google.com\tTRUE\t/\tTRUE\t2000000000\tHSID\tfake_hsid_value_456\n"
+        )
+        code, res = _post_json(
+            f"{base}/api/actions/cookies/import",
+            {"filename": "yt_cookies.txt", "content_text": netscape},
+        )
+        assert code == 200
+        assert res["nb_cookies"] == 2
+        assert res["nb_cookies_youtube"] == 2
+        assert (cfg_dir / "yt_cookies.txt").is_file()
+        assert json.loads((cfg_dir / "config.json").read_text(encoding="utf-8"))["yt_dlp_cookies_file"] == "yt_cookies.txt"
+
+        with urllib.request.urlopen(f"{base}/api/auth/health", timeout=5) as r:
+            raw_auth = r.read().decode("utf-8")
+        assert "fake_sid_value_123" not in raw_auth
+        auth_items = {it["id"]: it for it in json.loads(raw_auth)["items"]}
+        assert auth_items["yt_cookies"]["statut"] == "ok"
+        assert auth_items["yt_cookies"]["nb_cookies"] == 2
+    finally:
+        _arreter_webui_isole(srv, old_env)
+
+
+def test_historique_vods_consultation_filtrage_et_retrait(tmp_path):
+    """Teste GET /api/history (recherche + filtre source) et POST /api/history/remove."""
+    srv, base, cfg_dir, old_env = _demarrer_webui_isole(tmp_path)
+    try:
+        (cfg_dir / "historique_vods.json").write_text(
+            json.dumps(["1234567", "2701234567", "twitch_stream_99887766"]),
+            encoding="utf-8",
+        )
+        with urllib.request.urlopen(f"{base}/api/history", timeout=5) as r:
+            h = json.loads(r.read().decode("utf-8"))
+        assert h["total"] == 3
+        assert h["items"][0]["vod_id"] == "twitch_stream_99887766"
+        assert h["items"][0]["source"] == "twitch_hidden"
+
+        with urllib.request.urlopen(f"{base}/api/history?source=chzzk&q=1234", timeout=5) as r:
+            hf = json.loads(r.read().decode("utf-8"))
+        assert len(hf["items"]) == 1
+        assert hf["items"][0]["vod_id"] == "1234567"
+
+        code, rem = _post_json(f"{base}/api/history/remove", {"vod_id": "2701234567"})
+        assert code == 200
+        assert rem["trouve"] is True
+        assert rem["total"] == 2
+        assert "2701234567" not in json.loads((cfg_dir / "historique_vods.json").read_text(encoding="utf-8"))
+    finally:
+        _arreter_webui_isole(srv, old_env)
+
+
+def test_ocr_description_backups_list_et_restore_youtube(tmp_path, monkeypatch):
+    """Teste GET /api/ocr/description-backups et POST /api/ocr/restore-description."""
+    srv, base, cfg_dir, old_env = _demarrer_webui_isole(tmp_path)
+    try:
+        bkp_dir = cfg_dir / "backups_descriptions"
+        bkp_dir.mkdir(parents=True, exist_ok=True)
+        (bkp_dir / "abc12345678_20261222_180000.json").write_text(
+            json.dumps({
+                "video_id": "abc12345678",
+                "backup_date": "2026-12-22T18:00:00",
+                "title": "MN3 VOD",
+                "original_description": "Description originale propre",
+                "new_description": "Description originale propre\n\n0:00 Queue\n10:00 Nepal",
+                "snippet_original": {"title": "MN3 VOD", "categoryId": "20", "description": "Description originale propre"},
+            }),
+            encoding="utf-8",
+        )
+
+        with urllib.request.urlopen(f"{base}/api/ocr/description-backups", timeout=5) as r:
+            lst = json.loads(r.read().decode("utf-8"))["backups"]
+        assert len(lst) == 1
+        assert lst[0]["video_id"] == "abc12345678"
+        assert lst[0]["original_description"] == "Description originale propre"
+
+        # Path traversal refusé
+        with pytest.raises(urllib.error.HTTPError) as exc:
+            _post_json(f"{base}/api/ocr/restore-description", {"fichier": "../secrets.json"})
+        assert exc.value.code == 400
+
+        # Restauration réelle (client YouTube mocké)
+        appels = []
+        monkeypatch.setattr(retro_chapitres, "creer_client_youtube", lambda: "FAKE_YT")
+        monkeypatch.setattr(
+            retro_chapitres,
+            "appliquer_description_youtube",
+            lambda yt, vid, sn, desc: appels.append((yt, vid, desc)),
+        )
+        code, res = _post_json(
+            f"{base}/api/ocr/restore-description",
+            {"fichier": "abc12345678_20261222_180000.json"},
+        )
+        assert code == 200
+        assert res["ok"] is True
+        assert appels == [("FAKE_YT", "abc12345678", "Description originale propre")]
+    finally:
+        _arreter_webui_isole(srv, old_env)
+
+
+def test_backup_import_local_et_html_lot8(tmp_path):
+    """Teste POST /api/actions/backup/import-local et la présence des composants UX Lot 8 dans index.html."""
+    srv, base, cfg_dir, old_env = _demarrer_webui_isole(tmp_path)
+    try:
+        _, r_bkp = _post_json(f"{base}/api/actions/backup", {"include_secrets": False})
+        nom = r_bkp["backup"]["archive"]
+
+        req_put = urllib.request.Request(
+            f"{base}/api/config",
+            data=json.dumps({"youtube_quota_journalier": 4321}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="PUT",
+        )
+        urllib.request.urlopen(req_put, timeout=5).read()
+        assert json.loads((cfg_dir / "config.json").read_text(encoding="utf-8"))["youtube_quota_journalier"] == 4321
+
+        code, res = _post_json(f"{base}/api/actions/backup/import-local", {"archive": nom, "include_secrets": False})
+        assert code == 200
+        assert res["ok"] is True
+        assert json.loads((cfg_dir / "config.json").read_text(encoding="utf-8"))["youtube_quota_journalier"] == 10000
+
+        with urllib.request.urlopen(f"{base}/", timeout=5) as r:
+            html = r.read().decode("utf-8")
+        for marqueur in (
+            "showSaveFilePicker",
+            "telechargerFichierAvecDialogue",
+            "restaurerBackupLocal",
+            'id="btn-drain-mode"',
+            "toggleModeDrain",
+            "importerCookiesYtdlp",
+            'id="hl-auth-box"',
+            'id="hist-search"',
+            "chargerHistoriqueVods",
+            "retirerHistoriqueVod",
+            'id="ocr-bkp-box"',
+            "chargerBackupsDescriptions",
+            "restaurerBackupDescription",
+        ):
+            assert marqueur in html, f"Marqueur Lot 8 absent : {marqueur}"
+    finally:
+        _arreter_webui_isole(srv, old_env)

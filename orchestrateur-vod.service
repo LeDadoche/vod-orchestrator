@@ -1,0 +1,39 @@
+[Unit]
+Description=VOD Orchestrator (CHZZK & Twitch -> YouTube)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Replace with your Linux user/group
+User=vod
+Group=vod
+WorkingDirectory=/opt/orchestrateur-vod
+
+# Séparation propre code / config / état / secrets / médias jetables
+Environment="PYTHONUNBUFFERED=1"
+Environment="ORCH_CONFIG_DIR=/var/lib/orchestrateur-vod/config"
+Environment="ORCH_STATE_DIR=/var/lib/orchestrateur-vod/state"
+Environment="ORCH_SECRETS_DIR=/var/lib/orchestrateur-vod/secrets"
+Environment="ORCH_LOGS_DIR=/var/lib/orchestrateur-vod/logs"
+Environment="ORCH_DATA_DIR=/srv/vod_recordings"
+Environment="XDG_CONFIG_HOME=/var/lib/orchestrateur-vod/secrets"
+EnvironmentFile=-/var/lib/orchestrateur-vod/secrets/env
+
+ExecStart=/opt/orchestrateur-vod/.venv/bin/python /opt/orchestrateur-vod/orchestrateur.py
+Restart=on-failure
+RestartSec=15
+KillSignal=SIGTERM
+TimeoutStopSec=45
+
+# Hardening & sobriété ressources pour mini-PC Linux USFF
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+Nice=5
+IOSchedulingClass=best-effort
+MemoryHigh=1500M
+MemoryMax=2500M
+
+[Install]
+WantedBy=multi-user.target

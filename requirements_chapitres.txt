@@ -1,0 +1,10 @@
+rapidocr>=3.3.0
+onnxruntime>=1.18.0
+rapidfuzz>=3.9.0
+numpy>=1.26.0
+opencv-python-headless>=4.10.0
+requests>=2.31.0
+google-api-python-client>=2.140.0
+google-auth-oauthlib>=1.2.1
+google-auth-httplib2>=0.2.0
+tzdata>=2024.1

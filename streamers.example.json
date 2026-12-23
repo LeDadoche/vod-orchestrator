@@ -1,0 +1,32 @@
+{
+  "streamers": [
+    {
+      "nom": "ExampleKR",
+      "nom_youtube": "ExampleKR",
+      "plateforme": "chzzk",
+      "id_ou_url": "00000000000000000000000000000000",
+      "visibilite_youtube": "public",
+      "auto_upload": true,
+      "auto_chapters": true,
+      "lang_ocr_chapitres": "ko",
+      "format_chapitres": "ko_en",
+      "playlist_ids": [
+        "PLxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "description_defaut": "Unofficial VOD archive."
+    },
+    {
+      "nom": "ExampleTwitch",
+      "nom_youtube": "ExampleTwitch",
+      "plateforme": "twitch",
+      "id_ou_url": "example_twitch_login",
+      "visibilite_youtube": "unlisted",
+      "auto_upload": true,
+      "auto_chapters": false,
+      "lang_ocr_chapitres": "fr_en",
+      "format_chapitres": "en",
+      "playlist_ids": [],
+      "description_defaut": ""
+    }
+  ]
+}

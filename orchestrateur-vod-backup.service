@@ -1,0 +1,22 @@
+[Unit]
+Description=Daily critical data backup for VOD Orchestrator
+
+[Service]
+Type=oneshot
+# Replace with your Linux user/group
+User=vod
+Group=vod
+WorkingDirectory=/opt/orchestrateur-vod
+
+Environment="ORCH_CONFIG_DIR=/var/lib/orchestrateur-vod/config"
+Environment="ORCH_STATE_DIR=/var/lib/orchestrateur-vod/state"
+Environment="ORCH_SECRETS_DIR=/var/lib/orchestrateur-vod/secrets"
+Environment="ORCH_LOGS_DIR=/var/lib/orchestrateur-vod/logs"
+
+ExecStart=/opt/orchestrateur-vod/.venv/bin/python /opt/orchestrateur-vod/backup_critique.py --include-secrets --output-dir /var/backups/orchestrateur-vod --keep 14
+
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+Nice=10
+IOSchedulingClass=idle

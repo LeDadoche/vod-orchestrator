@@ -1,0 +1,694 @@
+{
+  "version": "2026-12-22",
+  "roi_defaut": {
+    "x1": 0.7,
+    "y1": 0.028,
+    "x2": 0.998,
+    "y2": 0.155
+  },
+  "parametres_detection": {
+    "intervalle_min_sec": 3.0,
+    "min_ratio_sombre": 0.6,
+    "min_ratio_blanc": 0.0025,
+    "max_ratio_blanc": 0.28,
+    "score_min_avec_mode": 72,
+    "score_min_sans_mode": 88,
+    "confirmations_min": 2,
+    "fenetre_confirmation_sec": 35,
+    "cooldown_meme_map_sec": 240,
+    "cooldown_changement_map_sec": 25,
+    "decalage_timecode_sec": 0,
+    "label_debut": "Queue",
+    "min_chapitres_youtube": 2,
+    "diff_max_stabilite_ecran": 14.0,
+    "diff_min_nouvel_ocr": 3.5,
+    "ocr_threads": 2,
+    "duree_min_partie_valide_sec": 270,
+    "mode_partie_annulee": "tag",
+    "marge_fin_vod_sec": 75,
+    "ratio_sombre_ecran_menu": 0.85,
+    "diff_max_stabilite_menu_sombre": 32.0,
+    "max_essais_ecran_statique": 2,
+    "score_confirmation_immediate": 92,
+    "min_maps_arret_cascade": 2,
+    "fusionner_meme_map_consecutive": true
+  },
+  "modes": {
+    "control": {
+      "en": [
+        "Control"
+      ],
+      "ko": [
+        "쟁탈"
+      ],
+      "fr": [
+        "Point de contrôle",
+        "Point de controle",
+        "Contrôle",
+        "Controle"
+      ]
+    },
+    "escort": {
+      "en": [
+        "Escort"
+      ],
+      "ko": [
+        "호위"
+      ],
+      "fr": [
+        "Escorte"
+      ]
+    },
+    "hybrid": {
+      "en": [
+        "Hybrid"
+      ],
+      "ko": [
+        "혼합"
+      ],
+      "fr": [
+        "Hybride"
+      ]
+    },
+    "push": {
+      "en": [
+        "Push"
+      ],
+      "ko": [
+        "밀기"
+      ],
+      "fr": [
+        "Avancée",
+        "Avancee"
+      ]
+    },
+    "flashpoint": {
+      "en": [
+        "Flashpoint"
+      ],
+      "ko": [
+        "플래시포인트"
+      ],
+      "fr": [
+        "Point chaud"
+      ]
+    },
+    "clash": {
+      "en": [
+        "Clash"
+      ],
+      "ko": [
+        "격돌"
+      ],
+      "fr": [
+        "Clash"
+      ]
+    }
+  },
+  "maps": [
+    {
+      "id": "antarctic_peninsula",
+      "mode": "control",
+      "en": "Antarctic Peninsula",
+      "ko": "남극 반도",
+      "fr": "Péninsule Antarctique",
+      "aliases_en": [
+        "Antarctic"
+      ],
+      "aliases_ko": [
+        "남극반도"
+      ],
+      "aliases_fr": [
+        "Peninsule Antarctique"
+      ]
+    },
+    {
+      "id": "busan",
+      "mode": "control",
+      "en": "Busan",
+      "ko": "부산",
+      "fr": "Busan",
+      "aliases_en": [],
+      "aliases_ko": [],
+      "aliases_fr": []
+    },
+    {
+      "id": "ilios",
+      "mode": "control",
+      "en": "Ilios",
+      "ko": "일리오스",
+      "fr": "Ilios",
+      "aliases_en": [],
+      "aliases_ko": [],
+      "aliases_fr": []
+    },
+    {
+      "id": "lijiang_tower",
+      "mode": "control",
+      "en": "Lijiang Tower",
+      "ko": "리장 타워",
+      "fr": "Tour de Lijiang",
+      "aliases_en": [
+        "Lijiang"
+      ],
+      "aliases_ko": [
+        "리장타워"
+      ],
+      "aliases_fr": [
+        "Tour Lijiang"
+      ]
+    },
+    {
+      "id": "nepal",
+      "mode": "control",
+      "en": "Nepal",
+      "ko": "네팔",
+      "fr": "Népal",
+      "aliases_en": [],
+      "aliases_ko": [],
+      "aliases_fr": [
+        "Nepal"
+      ]
+    },
+    {
+      "id": "oasis",
+      "mode": "control",
+      "en": "Oasis",
+      "ko": "오아시스",
+      "fr": "Oasis",
+      "aliases_en": [],
+      "aliases_ko": [],
+      "aliases_fr": []
+    },
+    {
+      "id": "samoa",
+      "mode": "control",
+      "en": "Samoa",
+      "ko": "사모아",
+      "fr": "Samoa",
+      "aliases_en": [],
+      "aliases_ko": [],
+      "aliases_fr": []
+    },
+    {
+      "id": "circuit_royal",
+      "mode": "escort",
+      "en": "Circuit Royal",
+      "ko": "서킷 로얄",
+      "fr": "Circuit royal",
+      "aliases_en": [
+        "Circuit Royale"
+      ],
+      "aliases_ko": [
+        "서킷로얄"
+      ],
+      "aliases_fr": [
+        "Circuit Royal"
+      ]
+    },
+    {
+      "id": "dorado",
+      "mode": "escort",
+      "en": "Dorado",
+      "ko": "도라도",
+      "fr": "Dorado",
+      "aliases_en": [],
+      "aliases_ko": [],
+      "aliases_fr": []
+    },
+    {
+      "id": "grimsvotn",
+      "mode": "escort",
+      "en": "Grímsvötn",
+      "ko": "그림스뵈튼",
+      "fr": "Grímsvötn",
+      "aliases_en": [
+        "Grimsvotn",
+        "Watchpoint: Grímsvötn",
+        "Watchpoint: Grimsvotn"
+      ],
+      "aliases_ko": [
+        "감시 기지: 그림스뵈튼",
+        "감시기지 그림스뵈튼",
+        "그림스보튼"
+      ],
+      "aliases_fr": [
+        "Grimsvotn",
+        "Observatoire : Grímsvötn",
+        "Observatoire : Grimsvotn"
+      ]
+    },
+    {
+      "id": "havana",
+      "mode": "escort",
+      "en": "Havana",
+      "ko": "하바나",
+      "fr": "La Havane",
+      "aliases_en": [],
+      "aliases_ko": [],
+      "aliases_fr": [
+        "Havane"
+      ]
+    },
+    {
+      "id": "junkertown",
+      "mode": "escort",
+      "en": "Junkertown",
+      "ko": "쓰레기촌",
+      "fr": "Junkertown",
+      "aliases_en": [],
+      "aliases_ko": [],
+      "aliases_fr": []
+    },
+    {
+      "id": "rialto",
+      "mode": "escort",
+      "en": "Rialto",
+      "ko": "리알토",
+      "fr": "Rialto",
+      "aliases_en": [],
+      "aliases_ko": [],
+      "aliases_fr": []
+    },
+    {
+      "id": "route_66",
+      "mode": "escort",
+      "en": "Route 66",
+      "ko": "66번 국도",
+      "fr": "Route 66",
+      "aliases_en": [
+        "Route66"
+      ],
+      "aliases_ko": [
+        "66번국도"
+      ],
+      "aliases_fr": [
+        "Route66"
+      ]
+    },
+    {
+      "id": "shambali_monastery",
+      "mode": "escort",
+      "en": "Shambali Monastery",
+      "ko": "샴발리 수도원",
+      "fr": "Monastère shambali",
+      "aliases_en": [
+        "Shambali"
+      ],
+      "aliases_ko": [
+        "샴발리수도원",
+        "샴발리"
+      ],
+      "aliases_fr": [
+        "Monastere shambali",
+        "Monastère Shambali"
+      ]
+    },
+    {
+      "id": "watchpoint_gibraltar",
+      "mode": "escort",
+      "en": "Watchpoint: Gibraltar",
+      "ko": "감시 기지: 지브롤터",
+      "fr": "Observatoire : Gibraltar",
+      "aliases_en": [
+        "Watchpoint Gibraltar",
+        "Gibraltar"
+      ],
+      "aliases_ko": [
+        "감시기지 지브롤터",
+        "감시 기지 지브롤터",
+        "지브롤터"
+      ],
+      "aliases_fr": [
+        "Observatoire Gibraltar",
+        "Observatoire: Gibraltar",
+        "Gibraltar"
+      ]
+    },
+    {
+      "id": "blizzard_world",
+      "mode": "hybrid",
+      "en": "Blizzard World",
+      "ko": "블리자드 월드",
+      "fr": "Blizzard World",
+      "aliases_en": [
+        "BlizzardWorld"
+      ],
+      "aliases_ko": [
+        "블리자드월드"
+      ],
+      "aliases_fr": []
+    },
+    {
+      "id": "eichenwalde",
+      "mode": "hybrid",
+      "en": "Eichenwalde",
+      "ko": "아이헨발데",
+      "fr": "Eichenwalde",
+      "aliases_en": [
+        "Eichenwald"
+      ],
+      "aliases_ko": [],
+      "aliases_fr": [
+        "Eichenwald"
+      ]
+    },
+    {
+      "id": "hollywood",
+      "mode": "hybrid",
+      "en": "Hollywood",
+      "ko": "할리우드",
+      "fr": "Hollywood",
+      "aliases_en": [],
+      "aliases_ko": [],
+      "aliases_fr": []
+    },
+    {
+      "id": "kings_row",
+      "mode": "hybrid",
+      "en": "King's Row",
+      "ko": "왕의 길",
+      "fr": "King's Row",
+      "aliases_en": [
+        "Kings Row"
+      ],
+      "aliases_ko": [
+        "왕의길"
+      ],
+      "aliases_fr": [
+        "Kings Row"
+      ]
+    },
+    {
+      "id": "midtown",
+      "mode": "hybrid",
+      "en": "Midtown",
+      "ko": "미드타운",
+      "fr": "Midtown",
+      "aliases_en": [],
+      "aliases_ko": [],
+      "aliases_fr": []
+    },
+    {
+      "id": "neon_junction",
+      "mode": "hybrid",
+      "en": "Neon Junction",
+      "ko": "네온 교차로",
+      "fr": "Neon Junction",
+      "aliases_en": [
+        "NeonJunction"
+      ],
+      "aliases_ko": [
+        "네온교차로",
+        "네온 정션"
+      ],
+      "aliases_fr": []
+    },
+    {
+      "id": "numbani",
+      "mode": "hybrid",
+      "en": "Numbani",
+      "ko": "눔바니",
+      "fr": "Numbani",
+      "aliases_en": [],
+      "aliases_ko": [],
+      "aliases_fr": []
+    },
+    {
+      "id": "paraiso",
+      "mode": "hybrid",
+      "en": "Paraíso",
+      "ko": "파라이수",
+      "fr": "Paraíso",
+      "aliases_en": [
+        "Paraiso"
+      ],
+      "aliases_ko": [],
+      "aliases_fr": [
+        "Paraiso"
+      ]
+    },
+    {
+      "id": "colosseo",
+      "mode": "push",
+      "en": "Colosseo",
+      "ko": "콜로세오",
+      "fr": "Colosseo",
+      "aliases_en": [],
+      "aliases_ko": [],
+      "aliases_fr": []
+    },
+    {
+      "id": "esperanca",
+      "mode": "push",
+      "en": "Esperança",
+      "ko": "이스페란사",
+      "fr": "Esperança",
+      "aliases_en": [
+        "Esperanca"
+      ],
+      "aliases_ko": [],
+      "aliases_fr": [
+        "Esperanca"
+      ]
+    },
+    {
+      "id": "new_queen_street",
+      "mode": "push",
+      "en": "New Queen Street",
+      "ko": "뉴 퀸 스트리트",
+      "fr": "New Queen Street",
+      "aliases_en": [
+        "New Queen St"
+      ],
+      "aliases_ko": [
+        "뉴퀸스트리트"
+      ],
+      "aliases_fr": []
+    },
+    {
+      "id": "runasapi",
+      "mode": "push",
+      "en": "Runasapi",
+      "ko": "루나사피",
+      "fr": "Runasapi",
+      "aliases_en": [],
+      "aliases_ko": [],
+      "aliases_fr": []
+    },
+    {
+      "id": "aatlis",
+      "mode": "flashpoint",
+      "en": "Aatlis",
+      "ko": "아틀리스",
+      "fr": "Aatlis",
+      "aliases_en": [],
+      "aliases_ko": [],
+      "aliases_fr": []
+    },
+    {
+      "id": "new_junk_city",
+      "mode": "flashpoint",
+      "en": "New Junk City",
+      "ko": "뉴 정크 시티",
+      "fr": "New Junk City",
+      "aliases_en": [],
+      "aliases_ko": [
+        "뉴정크시티"
+      ],
+      "aliases_fr": []
+    },
+    {
+      "id": "suravasa",
+      "mode": "flashpoint",
+      "en": "Suravasa",
+      "ko": "수라바사",
+      "fr": "Suravasa",
+      "aliases_en": [],
+      "aliases_ko": [],
+      "aliases_fr": []
+    },
+    {
+      "id": "hanaoka",
+      "mode": "clash",
+      "en": "Hanaoka",
+      "ko": "하나오카",
+      "fr": "Hanaoka",
+      "aliases_en": [],
+      "aliases_ko": [],
+      "aliases_fr": []
+    },
+    {
+      "id": "throne_of_anubis",
+      "mode": "clash",
+      "en": "Throne of Anubis",
+      "ko": "아누비스의 왕좌",
+      "fr": "Trône d'Anubis",
+      "aliases_en": [
+        "Anubis"
+      ],
+      "aliases_ko": [
+        "아누비스의왕좌",
+        "아누비스"
+      ],
+      "aliases_fr": [
+        "Trone d'Anubis",
+        "Trone d Anubis"
+      ]
+    },
+    {
+      "id": "arena_victoriae",
+      "mode": "control",
+      "en": "Arena Victoriae",
+      "ko": "",
+      "fr": "Arena Victoriae",
+      "aliases_en": [],
+      "aliases_ko": [],
+      "aliases_fr": []
+    },
+    {
+      "id": "gogadoro",
+      "mode": "control",
+      "en": "Gogadoro",
+      "ko": "",
+      "fr": "Gogadoro",
+      "aliases_en": [],
+      "aliases_ko": [],
+      "aliases_fr": []
+    },
+    {
+      "id": "place_lacroix",
+      "mode": "push",
+      "en": "Place Lacroix",
+      "ko": "",
+      "fr": "Place Lacroix",
+      "aliases_en": [],
+      "aliases_ko": [],
+      "aliases_fr": []
+    },
+    {
+      "id": "redwood_dam",
+      "mode": "push",
+      "en": "Redwood Dam",
+      "ko": "",
+      "fr": "Redwood Dam",
+      "aliases_en": [],
+      "aliases_ko": [],
+      "aliases_fr": []
+    },
+    {
+      "id": "wuxing_university",
+      "mode": "control",
+      "en": "Wuxing University",
+      "ko": "",
+      "fr": "Wuxing University",
+      "aliases_en": [],
+      "aliases_ko": [],
+      "aliases_fr": []
+    }
+  ],
+  "profils_roi": [
+    {
+      "nom": "ban_top_right",
+      "description": "Badge haut-droit (vote de map / sélection héros préféré / bans - OW2 Saison 17+ dès le 2025-06-24)",
+      "date_min": "2025-06-24",
+      "roi": {
+        "x1": 0.7,
+        "y1": 0.028,
+        "x2": 0.998,
+        "y2": 0.155
+      },
+      "type_tags": "modes",
+      "intervalle_min_sec": 3.0,
+      "min_ratio_sombre": 0.6,
+      "min_ratio_blanc": 0.0025,
+      "max_ratio_blanc": 0.28,
+      "utiliser_filtre_mouvement": true,
+      "confirmations_min": 2,
+      "score_confirmation_immediate": 92,
+      "prefiltre_mode": "sombre_blanc"
+    },
+    {
+      "nom": "vs_bottom_right",
+      "description": "Écran de chargement VS bas-droit (détection par logo OW orange/blanc - jour & nuit, OW2 2022-2026+)",
+      "date_min": "2022-10-04",
+      "roi": {
+        "x1": 0.55,
+        "y1": 0.84,
+        "x2": 0.985,
+        "y2": 0.985
+      },
+      "type_tags": "loading_tags",
+      "intervalle_min_sec": 1.5,
+      "min_ratio_blanc": 0.003,
+      "max_ratio_blanc": 0.5,
+      "utiliser_filtre_mouvement": false,
+      "confirmations_min": 1,
+      "score_confirmation_immediate": 88,
+      "prefiltre_mode": "ow_logo_vs",
+      "logo_split_ratio": 0.816,
+      "min_ratio_logo_orange": 0.015,
+      "min_ratio_logo_blanc": 0.04,
+      "text_max_ratio": 0.83,
+      "score_min_logo_confirme": 72.0
+    },
+    {
+      "nom": "tab_top_left",
+      "description": "Scoreboard TAB haut-gauche (repli pour anciennes VODs 2024 où le chat masque le bas-droit)",
+      "date_min": "2022-10-04",
+      "roi": {
+        "x1": 0.02,
+        "y1": 0.028,
+        "x2": 0.38,
+        "y2": 0.135
+      },
+      "type_tags": "scoreboard",
+      "intervalle_min_sec": 1.5,
+      "min_ratio_sombre": 0.8,
+      "min_ratio_blanc": 0.004,
+      "max_ratio_blanc": 0.25,
+      "utiliser_filtre_mouvement": false,
+      "confirmations_min": 1,
+      "score_confirmation_immediate": 85,
+      "prefiltre_mode": "sombre_blanc"
+    }
+  ],
+  "loading_tags": {
+    "en": [
+      "Competitive",
+      "Competitive Play",
+      "Quick Play",
+      "Role Queue",
+      "Open Queue"
+    ],
+    "ko": [
+      "경쟁전",
+      "빠른 대전",
+      "역할 고정",
+      "자유 경쟁전"
+    ],
+    "fr": [
+      "Partie compétitive",
+      "Partie competitive",
+      "Compétitif",
+      "Competitif",
+      "Partie rapide"
+    ]
+  },
+  "exclusions_ban_top_right": [
+    "시간",
+    "경기 등급",
+    "등급 범위",
+    "점수판",
+    "경쟁전",
+    "빠른 대전",
+    "competitive",
+    "quick play",
+    "match range",
+    "scoreboard",
+    "time",
+    "temps",
+    "partie competitive",
+    "partie rapide"
+  ]
+}

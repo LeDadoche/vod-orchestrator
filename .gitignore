@@ -1,0 +1,64 @@
+# Credentials, tokens & secrets (never commit)
+secrets.json
+client_secrets.json
+request.token
+yt_chapters_token.json
+yt_cookies.txt
+*cookies*.txt
+*.token
+*.pem
+*.key
+.env
+.env.*
+!.env.example
+
+# Local personal configuration (use *.example.json templates instead)
+config.json
+streamers.json
+
+# Runtime state, quotas, backups & logs
+logs/
+backups_descriptions/
+backups_critiques/
+debug_crops/
+.snapshots/
+last_backup.json
+orchestrateur.pid
+orchestrateur.lock
+state.json
+state.json.bak
+historique_vods.json
+historique_vods.json.bak
+vods_ignorees.json
+vods_ignorees.json.bak
+vod_catalog.json
+vod_catalog.json.bak
+quota_usage.json
+quota_usage.json.bak
+*.tmp
+*.bak
+*.corrupt.*
+*.chapters.txt
+
+# Local binaries, media & shortcuts
+youtubeuploader
+youtubeuploader.exe
+*.mp4
+*.mkv
+*.ts
+*.jpg
+*.meta.json
+*.lnk
+
+# Locally embedded third-party tools
+chzzk-vod-downloader-v2-*/
+VodRecovery/
+
+# Python, Node & test caches
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.venv/
+venv/
+node_modules/

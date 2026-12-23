@@ -1,0 +1,29 @@
+# Full dependencies for VOD Orchestrator (Windows & Linux USFF)
+# Installation recommandée dans un venv dédié :
+#   python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
+
+# Orchestration, capture live & VODs
+requests>=2.31.0
+psutil>=5.9.0
+streamlink>=7.0.0
+yt-dlp>=2025.08.11
+tzdata>=2024.1
+
+# Dépendances headless de chzzk-vod-downloader-v2 (sans PySide6)
+pycryptodome>=3.20
+platformdirs>=4.2.0
+
+# Chapitrage OW2 (OCR 100 % CPU léger)
+rapidocr>=3.3.0
+onnxruntime>=1.18.0
+rapidfuzz>=3.9.0
+numpy>=1.26.0
+opencv-python-headless>=4.10.0
+
+# API YouTube Data v3 (retro_chapitres.py)
+google-api-python-client>=2.140.0
+google-auth-oauthlib>=1.2.1
+google-auth-httplib2>=0.2.0
+
+# Tests unitaires (optionnel en prod)
+pytest>=8.0.0
