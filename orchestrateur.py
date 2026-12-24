@@ -485,9 +485,9 @@ def nettoyer_temporaires_au_demarrage():
     # 3. Fichiers orphelins > 24h dans temp_records/
     with lock_state:
         chemins_proteges = {
-            os.path.abspath(s.get("fichier_local", ""))
+            os.path.abspath(chemin_seg)
             for s in en_attente_vod
-            if s.get("fichier_local")
+            for chemin_seg in liste_fichiers_session(s)
         }
     if os.path.isdir(DIR_TEMP_RECORDS):
         for racine, _dirs, fichiers in os.walk(DIR_TEMP_RECORDS):
@@ -1053,6 +1053,58 @@ def lister_vod_catalog_enrichi():
     return liste
 
 
+DELAI_GRACE_CRASH_SEC = 300          # Grâce après crash : le live peut reprendre
+FENETRE_RATTACHEMENT_SEC = 30 * 60   # Écart max segment récupéré -> reprise du live
+
+
+def liste_fichiers_session(session):
+    """Segments d'une session (rétrocompatible avec l'ancien champ `fichier_local`)."""
+    fichiers = [p for p in (session.get("fichiers_locaux") or []) if p]
+    ancien = session.get("fichier_local")
+    if not fichiers and ancien:
+        fichiers = [ancien]
+    elif ancien and ancien not in fichiers:
+        fichiers.append(ancien)
+    return fichiers
+
+
+def fichiers_segments_meta(meta):
+    """Segments d'un enregistrement actif : préfixe récupéré + fichier en cours."""
+    segments = [p for p in (meta.get("fichiers_locaux_prefixe") or []) if p]
+    f_actif = meta.get("fichier_actif")
+    if f_actif and f_actif not in segments:
+        segments.append(f_actif)
+    return segments
+
+
+def session_bloquee_waiting_room(session, maintenant=None):
+    """True si la session ne doit pas encore être finalisée (live actif ou grâce post-crash)."""
+    maintenant = time.time() if maintenant is None else maintenant
+    cle = session.get("cle_unique")
+    if cle in enregistrements_en_cours or cle in enregistrements_en_demarrage:
+        return True
+    return maintenant < float(session.get("recovery_grace_until", 0) or 0)
+
+
+def rattacher_session_crash_recuperee(cle_unique, twitch_bid, debut_ts):
+    """
+    Cherche (et retire de en_attente_vod) une session `crash_recovered` correspondant au même live.
+    À appeler sous lock_state. Retourne la session ou None.
+    """
+    for s in en_attente_vod:
+        if not s.get("crash_recovered") or s.get("cle_unique") != cle_unique:
+            continue
+        bid_s = str(s.get("twitch_broadcast_id", "") or "").strip()
+        if bid_s and twitch_bid:
+            meme_live = bid_s == twitch_bid
+        else:
+            meme_live = abs(float(debut_ts) - float(s.get("heure_fin", 0) or 0)) < FENETRE_RATTACHEMENT_SEC
+        if meme_live:
+            en_attente_vod.remove(s)
+            return s
+    return None
+
+
 def sauvegarder_etat():
     """Sauvegarde de façon thread-safe et atomique (+ .bak) l'état global dans state.json."""
     with lock_state:
@@ -1288,6 +1340,7 @@ def arreter_enregistrement_streamer(cle_unique):
                 "debut_timestamp": meta["debut_timestamp"],
                 "heure_fin": time.time(),
                 "fichier_local": f_actif,
+                "fichiers_locaux": fichiers_segments_meta(meta),
                 "twitch_broadcast_id": meta.get("twitch_broadcast_id", ""),
                 "twitch_started_timestamp": meta.get("twitch_started_timestamp", 0.0),
             })
@@ -1443,6 +1496,11 @@ def charger_etat_au_demarrage():
                         "debut_timestamp": meta["debut_timestamp"],
                         "heure_fin": time.time(),
                         "fichier_local": fichier_valide,
+                        "fichiers_locaux": [
+                            p for p in (meta.get("fichiers_locaux_prefixe") or []) if p and p != fichier_valide
+                        ] + [fichier_valide],
+                        "crash_recovered": True,
+                        "recovery_grace_until": time.time() + DELAI_GRACE_CRASH_SEC,
                         "twitch_broadcast_id": meta.get("twitch_broadcast_id", ""),
                         "twitch_started_timestamp": meta.get("twitch_started_timestamp", 0.0),
                     })
@@ -1968,6 +2026,76 @@ def telecharger_vod_isolee(plateforme, url_vod, dossier_cible, task_id=None, met
 # 5. WORKER POST-LIVE ASYNCHRONE & THREAD DE RATTAPAGE CONTINU
 # ==============================================================================
 
+def choisir_segment_principal(segments):
+    """Segment principal = le plus volumineux parmi ceux qui existent (repli : le dernier)."""
+    existants = [p for p in segments if os.path.exists(p)]
+    if existants:
+        return max(existants, key=os.path.getsize)
+    return segments[-1] if segments else None
+
+
+def supprimer_segments_session(segments):
+    """Supprime tous les segments locaux d'une session (erreurs loggées, jamais silencieuses)."""
+    for chemin in segments:
+        try:
+            if os.path.exists(chemin):
+                os.remove(chemin)
+        except OSError as e:
+            logger.warning(f"[Post-Live] Could not delete segment {chemin}: {e}")
+
+
+def generer_liste_concat_ffmpeg(segments, chemin_liste):
+    """Écrit un list.txt concat FFmpeg portable (chemins absolus en '/', apostrophes échappées)."""
+    lignes = []
+    for seg in segments:
+        chemin = os.path.abspath(seg).replace("\\", "/").replace("'", "'\\''")
+        lignes.append(f"file '{chemin}'")
+    with open(chemin_liste, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(lignes) + "\n")
+
+
+def fusionner_segments_ffmpeg(segments, destination_tmp, label="ffmpeg-concat"):
+    """
+    Fusion lossless (concat demuxer, -c copy) des segments vers `destination_tmp` (mp4).
+    Retourne True si la fusion réussit. Ne supprime jamais les segments (laissé à l'appelant).
+    """
+    os.makedirs(DIR_TEMP_DOWNLOADS, exist_ok=True)
+    chemin_liste = os.path.join(
+        DIR_TEMP_DOWNLOADS, f"concat_{os.getpid()}_{threading.get_ident()}_{int(time.time() * 1000)}.txt"
+    )
+    try:
+        generer_liste_concat_ffmpeg(segments, chemin_liste)
+        cmd = [
+            "ffmpeg", "-y", "-hide_banner", "-loglevel", "warning", "-stats",
+            "-f", "concat", "-safe", "0", "-i", chemin_liste,
+            "-c", "copy", "-fflags", "+genpts", "-f", "mp4", destination_tmp,
+        ]
+        res = executer_commande_streamee(
+            cmd,
+            timeout_global=3600,
+            timeout_inactivite=180,
+            stop_event=stop_event,
+            registry=process_registry,
+            label=label,
+        )
+        ok = res.returncode == 0 and os.path.exists(destination_tmp) and os.path.getsize(destination_tmp) > 1024
+        if not ok:
+            logger.error(
+                f"[Post-Live] FFmpeg concat failed (code {res.returncode}, stop={res.raison_arret}; "
+                f"codec/resolution change?) | Details: {res.sortie_extrait}"
+            )
+        return ok
+    except Exception as e:
+        logger.error(f"[Post-Live] FFmpeg concat error: {e}", exc_info=True)
+        return False
+    finally:
+        try:
+            if os.path.exists(chemin_liste):
+                os.remove(chemin_liste)
+        except OSError:
+            pass
+
+
 def worker_traitement_post_live(session):
     """
     Traite une session terminée après le délai d'attente sans bloquer la boucle live.
@@ -1981,7 +2109,8 @@ def worker_traitement_post_live(session):
     cle_unique = session["cle_unique"]
     nom = session["nom"]
     ptf = session["plateforme"]
-    fichier_local = session["fichier_local"]
+    segments = liste_fichiers_session(session)
+    fichier_local = choisir_segment_principal(segments) or session["fichier_local"]
     debut_ts = float(session["debut_timestamp"])
     heure_fin = float(session.get("heure_fin", time.time()))
     twitch_bid = str(session.get("twitch_broadcast_id", "") or "").strip()
@@ -2050,8 +2179,7 @@ def worker_traitement_post_live(session):
                     statut_upload="en_file",
                     taille_mo=taille_dl_mo,
                 )
-                if os.path.exists(fichier_local):
-                    os.remove(fichier_local)
+                supprimer_segments_session(segments)
                 remplacement_reussi = True
                 logger.info(f"[Post-Live] Clean VOD queued: {os.path.basename(dest_reelle)}")
                 discord_notifier.notifier_vod_en_queue(
@@ -2097,8 +2225,7 @@ def worker_traitement_post_live(session):
                         statut_upload="en_file",
                         taille_mo=taille_rec_mo,
                     )
-                    if os.path.exists(fichier_local):
-                        os.remove(fichier_local)
+                    supprimer_segments_session(segments)
                     remplacement_reussi = True
                     logger.info(f"[Post-Live] Twitch VOD recovered (CloudFront/VodRecovery): {os.path.basename(dest_reelle)}")
                     discord_notifier.notifier_vod_en_queue(
@@ -2144,8 +2271,7 @@ def worker_traitement_post_live(session):
                     statut_upload="en_file",
                     taille_mo=taille_rec_mo,
                 )
-                if os.path.exists(fichier_local):
-                    os.remove(fichier_local)
+                supprimer_segments_session(segments)
                 remplacement_reussi = True
                 logger.info(f"[Post-Live] Hidden Twitch VOD recovered and queued: {os.path.basename(dest_reelle)}")
 
@@ -2153,25 +2279,56 @@ def worker_traitement_post_live(session):
         if not remplacement_reussi and not stop_event.is_set():
             logger.info(f"[Post-Live] VOD unavailable or download failed for {cle_unique}. Remuxing local backup...")
             remux_reussi = False
-            if os.path.exists(fichier_local):
+            segments_presents = [p for p in segments if os.path.exists(p)]
+            if segments_presents or os.path.exists(fichier_local):
                 dest_remux = resoudre_destination_sans_collision(fichier_queue_final)
                 tmp_remux = f"{dest_remux}.tmp.{os.getpid()}.{threading.get_ident()}"
-                cmd_remux = [
-                    "ffmpeg", "-y", "-hide_banner", "-loglevel", "warning", "-stats",
-                    "-i", fichier_local,
-                    "-c", "copy", "-f", "mp4", tmp_remux
-                ]
-                res = executer_commande_streamee(
-                    cmd_remux,
-                    timeout_global=3600,
-                    timeout_inactivite=180,
-                    stop_event=stop_event,
-                    registry=process_registry,
-                    label=f"ffmpeg-remux-{cle_unique}",
-                )
-                if res.returncode == 0 and os.path.exists(tmp_remux) and os.path.getsize(tmp_remux) > 1024:
+                fusion_reussie = False
+                source_label = "Remuxed local backup (.ts)"
+                if len(segments_presents) > 1:
+                    fusion_reussie = fusionner_segments_ffmpeg(
+                        segments_presents, tmp_remux, label=f"ffmpeg-concat-{cle_unique}"
+                    )
+                    if fusion_reussie:
+                        source_label = f"Merged local segments ({len(segments_presents)})"
+                    else:
+                        logger.error(
+                            f"[Post-Live] Segment merge failed for {cle_unique}: falling back to main segment "
+                            f"{fichier_local}. Other segments are KEPT on disk: "
+                            f"{[p for p in segments_presents if p != fichier_local]}"
+                        )
+                        if os.path.exists(tmp_remux):
+                            os.remove(tmp_remux)
+                if fusion_reussie:
+                    ok_remux = True
+                else:
+                    cmd_remux = [
+                        "ffmpeg", "-y", "-hide_banner", "-loglevel", "warning", "-stats",
+                        "-i", fichier_local,
+                        "-c", "copy", "-f", "mp4", tmp_remux
+                    ]
+                    res = executer_commande_streamee(
+                        cmd_remux,
+                        timeout_global=3600,
+                        timeout_inactivite=180,
+                        stop_event=stop_event,
+                        registry=process_registry,
+                        label=f"ffmpeg-remux-{cle_unique}",
+                    )
+                    ok_remux = (
+                        res.returncode == 0 and os.path.exists(tmp_remux) and os.path.getsize(tmp_remux) > 1024
+                    )
+                    if not ok_remux:
+                        logger.error(
+                            f"[Post-Live] FFmpeg remux failed for {fichier_local} "
+                            f"(code {res.returncode}, stop={res.raison_arret}) | Details: {res.sortie_extrait}"
+                        )
+                if ok_remux:
                     os.replace(tmp_remux, dest_remux)
-                    os.remove(fichier_local)
+                    if fusion_reussie:
+                        supprimer_segments_session(segments_presents)
+                    elif os.path.exists(fichier_local):
+                        os.remove(fichier_local)
                     remux_reussi = True
                     taille_rmx_mo = round(os.path.getsize(dest_remux) / (1024 * 1024), 1)
                     enregistrer_entree_vod_catalog(
@@ -2193,15 +2350,10 @@ def worker_traitement_post_live(session):
                     discord_notifier.notifier_vod_en_queue(
                         nom, ptf, os.path.basename(dest_remux),
                         taille_mo=taille_rmx_mo,
-                        source="Remuxed local backup (.ts)",
+                        source=source_label,
                     )
-                else:
-                    logger.error(
-                        f"[Post-Live] FFmpeg remux failed for {fichier_local} "
-                        f"(code {res.returncode}, stop={res.raison_arret}) | Details: {res.sortie_extrait}"
-                    )
-                    if os.path.exists(tmp_remux):
-                        os.remove(tmp_remux)
+                elif os.path.exists(tmp_remux):
+                    os.remove(tmp_remux)
             else:
                 logger.error(f"[Post-Live] Local backup file not found: {fichier_local}")
 
@@ -3416,10 +3568,25 @@ def demarrer_enregistrement_live(cle_unique, streamer, live_info=None):
             return
         enregistrements_en_demarrage.add(cle_unique)
 
+    session_reprise = None
     try:
         # Utilise l'heure réelle de début du stream Twitch (Helix) si connue pour un nommage exact
         prefixe_date = obtenir_heure_prefixe(ptf, timestamp_source=twitch_started_ts if twitch_started_ts > 0 else None)
         debut_ts = twitch_started_ts if twitch_started_ts > 0 else time.time()
+
+        # Rattachement d'un segment récupéré après crash au live repris
+        with lock_state:
+            session_reprise = rattacher_session_crash_recuperee(cle_unique, twitch_bid, debut_ts)
+        prefixe_segments = []
+        if session_reprise:
+            prefixe_segments = liste_fichiers_session(session_reprise)
+            debut_ts = float(session_reprise.get("debut_timestamp") or debut_ts)
+            prefixe_date = session_reprise.get("prefixe_date") or prefixe_date
+            twitch_bid = twitch_bid or str(session_reprise.get("twitch_broadcast_id", "") or "")
+            twitch_started_ts = twitch_started_ts or float(session_reprise.get("twitch_started_timestamp", 0.0) or 0.0)
+            logger.info(
+                f"[REC] Live resumed for {cle_unique}: attached {len(prefixe_segments)} recovered segment(s)."
+            )
 
         dossier_temp = os.path.join(DIR_TEMP_RECORDS, sanitiser_segment_chemin(cle_unique))
         os.makedirs(dossier_temp, exist_ok=True)
@@ -3485,6 +3652,7 @@ def demarrer_enregistrement_live(cle_unique, streamer, live_info=None):
                     "derniere_taille": -1,
                     "twitch_broadcast_id": twitch_bid,
                     "twitch_started_timestamp": twitch_started_ts,
+                    "fichiers_locaux_prefixe": prefixe_segments,
                 }
             }
         sauvegarder_etat()
@@ -3499,6 +3667,9 @@ def demarrer_enregistrement_live(cle_unique, streamer, live_info=None):
     finally:
         with lock_state:
             enregistrements_en_demarrage.discard(cle_unique)
+            if session_reprise and cle_unique not in enregistrements_en_cours:
+                # Démarrage échoué : on remet le segment récupéré en salle d'attente (sans perte)
+                en_attente_vod.append(session_reprise)
 
 
 def arreter_enregistrements_proprement():
@@ -3526,6 +3697,7 @@ def arreter_enregistrements_proprement():
                     "debut_timestamp": meta["debut_timestamp"],
                     "heure_fin": time.time(),
                     "fichier_local": f_actif,
+                    "fichiers_locaux": fichiers_segments_meta(meta),
                     "twitch_broadcast_id": meta.get("twitch_broadcast_id", ""),
                     "twitch_started_timestamp": meta.get("twitch_started_timestamp", 0.0),
                 })
@@ -3707,6 +3879,7 @@ def boucle_principale():
                                 "debut_timestamp": meta["debut_timestamp"],
                                 "heure_fin": time.time(),
                                 "fichier_local": f_actif,
+                                "fichiers_locaux": fichiers_segments_meta(meta),
                                 "twitch_broadcast_id": meta.get("twitch_broadcast_id", ""),
                                 "twitch_started_timestamp": meta.get("twitch_started_timestamp", 0.0),
                             })
@@ -3737,6 +3910,7 @@ def boucle_principale():
                         dict(s) for s in en_attente_vod
                         if (maintenant - float(s["heure_fin"])) >= (HEURES_ATTENTE * 3600)
                         and s["session_id"] not in sessions_en_traitement
+                        and not session_bloquee_waiting_room(s, maintenant)
                     ]
                     for session in pretes:
                         sessions_en_traitement.add(session["session_id"])
