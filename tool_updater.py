@@ -25,6 +25,7 @@ logger = logging.getLogger("OrchestrateurVOD.Updater")
 OUTILS_GERES = {
     "yt-dlp": {
         "pip_name": "yt-dlp",
+        "pip_spec": "yt-dlp[default]",
         "bin_name": "yt-dlp",
         "github_repo": "yt-dlp/yt-dlp",
         "flags_critiques": (
@@ -283,7 +284,7 @@ def mettre_a_jour_outil(nom_outil, est_occupe_cb=None):
         logger.info(f"[Updater] Updating {nom_outil} (current version: {ancienne_version or '?'})...")
 
         res_pip = subprocess.run(
-            [sys.executable, "-m", "pip", "install", "--upgrade", spec["pip_name"]],
+            [sys.executable, "-m", "pip", "install", "--upgrade", spec.get("pip_spec", spec["pip_name"])],
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -302,7 +303,7 @@ def mettre_a_jour_outil(nom_outil, est_occupe_cb=None):
             if ancienne_version:
                 logger.warning(f"[Updater] Automatic rollback to {nom_outil}=={ancienne_version}...")
                 res_rb = subprocess.run(
-                    [sys.executable, "-m", "pip", "install", "--force-reinstall", f"{spec['pip_name']}=={ancienne_version}"],
+                    [sys.executable, "-m", "pip", "install", "--force-reinstall", f"{spec.get('pip_spec', spec['pip_name'])}=={ancienne_version}"],
                     capture_output=True,
                     text=True,
                     encoding="utf-8",
