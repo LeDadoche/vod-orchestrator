@@ -399,7 +399,10 @@ def test_cookie_health_sonde_cache_12h_et_detection_revocation(tmp_path):
     assert len(appels) == 1
     cmd = appels[0]
     assert "--flat-playlist" in cmd and "--playlist-end" in cmd and cmd[-1] == ":ytsubs"
-    assert cmd[cmd.index("--cookies") + 1] == str(p)
+    tmp_arg = cmd[cmd.index("--cookies") + 1]
+    assert tmp_arg != str(p)
+    assert not os.path.exists(tmp_arg)  # temporary copy cleaned up in finally
+    assert cookie_health.logger.name == "OrchestrateurVOD.Cookies"
     n = _FakeNotifier()
     r = cookie_health.tester_sonde(str(p), force=True, notifier=n,
                                    runner=lambda c: (1, "ERROR: Login details are needed to download this content"))
@@ -414,3 +417,30 @@ def test_cookie_health_sonde_cache_12h_et_detection_revocation(tmp_path):
     assert cookie_health.evaluer(str(p))["niveau"] == "expired"  # previous invalid flag kept until probe ok
     assert cookie_health.tester_sonde(str(p), force=True, runner=runner_ok)["resultat"] == "ok"
     assert cookie_health.evaluer(str(p))["niveau"] == "ok"
+
+
+def test_cookie_health_sonde_preserve_mtime_et_copie_nettoyee(tmp_path):
+    now = _time.time()
+    p = tmp_path / "yt_cookies.txt"
+    _ecrire_cookies(p, [f".youtube.com\tTRUE\t/\tTRUE\t{int(now + 90 * 86400)}\tSAPISID\tx"])
+    ancien_mtime = int(now - 5 * 86400)
+    os.utime(p, (ancien_mtime, ancien_mtime))
+    vues = {}
+
+    def runner_rewrite(cmd):
+        ck_path = cmd[cmd.index("--cookies") + 1]
+        vues["path"] = ck_path
+        vues["exists_during"] = os.path.isfile(ck_path)
+        vues["content_during"] = open(ck_path, "r", encoding="utf-8").read()
+        with open(ck_path, "a", encoding="utf-8") as f:
+            f.write("# touched by yt-dlp\n")
+        return 0, ""
+
+    res = cookie_health.tester_sonde(str(p), force=True, runner=runner_rewrite)
+    assert res["resultat"] == "ok"
+    assert vues["path"] != str(p)
+    assert vues["exists_during"] is True
+    assert "SAPISID" in vues["content_during"]
+    assert not os.path.exists(vues["path"])
+    assert int(os.path.getmtime(p)) == ancien_mtime
+    assert "touched by yt-dlp" not in p.read_text(encoding="utf-8")

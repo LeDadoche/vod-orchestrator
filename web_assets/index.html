@@ -422,6 +422,7 @@
       <button class="btn" onclick="triggerCatchup()" data-i18n="actions.run_catchup">Run catch-up</button>
       <span id="dash-feux" class="kpi-sub"></span>
     </div>
+    <div id="dash-auth-banner" class="card" style="display:none; border-color: rgba(243,156,18,.5); padding:10px 14px; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;"></div>
     <div id="dash-drain-banner" class="card" style="display:none; border-color: rgba(243,156,18,.5);"></div>
 
     <div class="grid-kpi">
@@ -1358,6 +1359,7 @@ function rendreDashboard(s) {
       drainBanner.style.display = 'none';
     }
   }
+  rendreBandeauAuthDashboard(s.auth_sante);
 
   const feux = s.feux_rouges || [];
   document.getElementById('dash-feux').textContent = feux.length
@@ -3847,29 +3849,64 @@ async function testerCookiesYtdlp(btnEl) {
   await rafraichirHealth();
 }
 
+function rendreBandeauAuthDashboard(authSante) {
+  const banner = document.getElementById('dash-auth-banner');
+  if (!banner) return;
+  const items = authSante?.items || [];
+  const alertItems = items.filter(it =>
+    it.statut !== 'ok' ||
+    it.cookie_niveau === 'soon' ||
+    it.cookie_niveau === 'expired' ||
+    it.sonde?.resultat === 'invalid'
+  );
+  if (!alertItems.length) {
+    banner.style.display = 'none';
+    banner.innerHTML = '';
+    return;
+  }
+  const hasErr = alertItems.some(it =>
+    it.statut === 'err' ||
+    it.cookie_niveau === 'expired' ||
+    it.sonde?.resultat === 'invalid'
+  );
+  const noms = alertItems.map(it => {
+    const nomKey = `health.auth_names.${it.id}`;
+    const nomAff = t(nomKey) !== nomKey ? t(nomKey) : (it.fichier || it.nom);
+    return it.fichier ? `${nomAff} (${it.fichier})` : nomAff;
+  });
+  banner.style.display = 'flex';
+  banner.style.borderColor = hasErr ? 'rgba(231,76,60,.55)' : 'rgba(243,156,18,.5)';
+  banner.innerHTML = `<div><strong>${esc(t('dashboard.auth_alert_title'))}</strong> · ${esc(t('dashboard.auth_alert_body', { items: noms.join(', ') }))}</div><button type="button" class="btn sm" onclick="activerOnglet('health', true)">${esc(t('dashboard.auth_alert_btn'))}</button>`;
+}
+
 function formaterDetailAuth(it) {
   if (it.id === 'yt_cookies') {
     if (!it.present) return t('health.auth_details.cookies_missing');
     const n = Number(it.nb_cookies || 0);
     if (n === 0) return t('health.auth_details.cookies_zero');
     const days = it.age_jours != null ? Math.round(it.age_jours) : null;
-    const sondeTxt = it.sonde?.resultat === 'ok' ? ` · ${t('health.auth_details.cookies_probe_ok')}`
-      : (it.sonde?.resultat === 'invalid' ? ` · ${t('health.auth_details.cookies_probe_ko')}`
-      : (it.sonde?.resultat === 'unknown' ? ` · ${t('health.auth_details.cookies_probe_unknown')}` : ''));
     const dRest = it.jours_restants != null ? Math.max(0, Math.round(it.jours_restants)) : null;
+    const parts = [t('health.auth_details.cookies_ok_no_age', { count: n })];
+    if (days != null) parts.push(t('health.auth_details.cookies_updated_age', { days }));
     if (it.cookie_niveau === 'expired') {
-      const k = it.cookie_raison === 'revoked' ? 'cookies_revoked' : (it.cookie_raison === 'no_auth' ? 'cookies_no_auth' : 'cookies_expired');
-      return t(`health.auth_details.${k}`, { count: n }) + sondeTxt;
+      const k = it.cookie_raison === 'revoked'
+        ? 'cookies_revoked_short'
+        : (it.cookie_raison === 'no_auth' ? 'cookies_no_auth_short' : 'cookies_expired_short');
+      parts.push(t(`health.auth_details.${k}`));
+    } else if (it.cookie_niveau === 'soon') {
+      if (it.cookie_raison === 'expiry' && dRest != null) {
+        parts.push(t('health.auth_details.cookies_soon_expiry_short', { days: dRest }));
+      } else {
+        if (dRest != null) parts.push(t('health.auth_details.cookies_expires_in', { days: dRest }));
+        parts.push(t('health.auth_details.cookies_soon_age_short'));
+      }
+    } else if (dRest != null) {
+      parts.push(t('health.auth_details.cookies_expires_in', { days: dRest }));
     }
-    if (it.cookie_niveau === 'soon') {
-      return (it.cookie_raison === 'expiry'
-        ? t('health.auth_details.cookies_soon_expiry', { count: n, days: dRest })
-        : t('health.auth_details.cookies_soon_age', { count: n, days })) + sondeTxt;
-    }
-    if (it.statut === 'err' && days != null) return t('health.auth_details.cookies_renew', { count: n, days });
-    if (it.statut === 'warn' && days != null) return t('health.auth_details.cookies_aging', { count: n, days });
-    if (days != null) return t('health.auth_details.cookies_ok', { count: n, days });
-    return t('health.auth_details.cookies_ok_no_age', { count: n });
+    if (it.sonde?.resultat === 'ok') parts.push(t('health.auth_details.cookies_probe_ok'));
+    else if (it.sonde?.resultat === 'invalid') parts.push(t('health.auth_details.cookies_probe_ko'));
+    else if (it.sonde?.resultat === 'unknown') parts.push(t('health.auth_details.cookies_probe_unknown'));
+    return parts.join(' · ');
   }
   if (it.id === 'yt_uploader_token' || it.id === 'yt_chapters_token') {
     if (!it.present) return t('health.auth_details.token_missing');
@@ -3979,6 +4016,7 @@ async function rafraichirHealth() {
     ], { minMax: 2, unite: t('health.chart_disk_unit') });
 
     // Local auth tokens & cookies status (zero secret values exposed; preserves horizontal scroll)
+    rendreBandeauAuthDashboard(h.auth_sante);
     const authItems = h.auth_sante?.items || [];
     const aBox = document.getElementById('hl-auth-box');
     if (aBox) {

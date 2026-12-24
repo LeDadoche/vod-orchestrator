@@ -9,11 +9,13 @@ import json
 import logging
 import os
 import re
+import shutil
 import subprocess
+import tempfile
 import threading
 import time
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("OrchestrateurVOD.Cookies")
 
 COOKIES_AUTH_CLES = ("LOGIN_INFO", "SID", "SAPISID", "__Secure-3PSID", "__Secure-3PAPISID")
 COOKIES_AUTH_REQUIS = ("SAPISID", "__Secure-3PAPISID", "LOGIN_INFO")
@@ -147,10 +149,14 @@ def tester_sonde(chemin_cookies, force=False, runner=None, notifier=None, interv
         s = etat.get("sonde") or {}
         if not force and s and (time.time() - float(s.get("ts", 0))) < intervalle:
             return s
-    cmd = ["yt-dlp", "--flat-playlist", "--playlist-end", "1", "--no-warnings",
-           "--socket-timeout", "15", "--cookies", chemin_cookies, "--", SONDE_URL]
     detail = ""
+    tmp_cookies = None
     try:
+        fd, tmp_cookies = tempfile.mkstemp(prefix="yt_cookies_probe_", suffix=".txt")
+        os.close(fd)
+        shutil.copyfile(chemin_cookies, tmp_cookies)
+        cmd = ["yt-dlp", "--flat-playlist", "--playlist-end", "1", "--no-warnings",
+               "--socket-timeout", "15", "--cookies", tmp_cookies, "--", SONDE_URL]
         if runner is not None:
             rc, sortie = runner(cmd)
         else:
@@ -171,6 +177,12 @@ def tester_sonde(chemin_cookies, force=False, runner=None, notifier=None, interv
         resultat = "unknown"
         detail = _nettoyer_detail(str(exc) or exc.__class__.__name__)
         logger.warning("Cookie probe failed: %s", detail)
+    finally:
+        if tmp_cookies:
+            try:
+                os.unlink(tmp_cookies)
+            except OSError:
+                pass
     with _verrou:
         etat = lire_etat(chemin_cookies)
         etat["sonde"] = {"ts": time.time(), "resultat": resultat, "detail": detail}

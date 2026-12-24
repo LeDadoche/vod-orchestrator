@@ -807,6 +807,8 @@ class WebUIContext:
             snap["drain_pret"] = False
         if "discord" not in snap:
             snap["discord"] = self.discord_notifier.statut_configuration()
+        if "auth_sante" not in snap:
+            snap["auth_sante"] = self.diagnostiquer_sante_auth()
         return snap
 
     def lire_vods_ignorees(self):
@@ -940,7 +942,22 @@ class WebUIContext:
             nb_c = ev_c["nb_cookies"]
             niveau_c = ev_c["niveau"]
             st_c = {"ok": "ok", "soon": "warn"}.get(niveau_c, "err")
-            det_c = f"{nb_c} cookie(s) · {niveau_c} ({ev_c['raison']})"
+            det_parts = [f"{nb_c} cookie(s)"]
+            if age_c is not None:
+                det_parts.append(f"updated {age_c:.0f}d ago")
+            if ev_c["jours_restants"] is not None:
+                if ev_c["jours_restants"] <= 0:
+                    det_parts.append("expired")
+                else:
+                    det_parts.append(f"expires in {ev_c['jours_restants']:.0f}d")
+            if niveau_c != "ok":
+                det_parts.append(f"{niveau_c} ({ev_c['raison']})")
+            sonde_res = (ev_c["sonde"] or {}).get("resultat")
+            if sonde_res == "invalid":
+                det_parts.append("probe failed")
+            elif sonde_res == "unknown":
+                det_parts.append("probe inconclusive")
+            det_c = " · ".join(det_parts)
             self._planifier_sonde_cookies(p_cookies)
             # One alert per tier (soon / expired), reset when the file changes
             cookie_health.alerter_si_necessaire(
