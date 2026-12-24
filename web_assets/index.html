@@ -1110,6 +1110,44 @@ const STATE = {
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
+function setHtmlPreservingScroll(container, html) {
+  if (!container) return;
+  const saved = new Map();
+  const rootKey = '__root__';
+  saved.set(rootKey, { left: container.scrollLeft, top: container.scrollTop });
+  const scrollables = container.querySelectorAll('.table-wrap, [data-scroll-key], *');
+  let idx = 0;
+  for (const el of scrollables) {
+    if (el.classList?.contains('table-wrap') || el.hasAttribute('data-scroll-key') || el.scrollWidth > el.clientWidth) {
+      const key = el.id ? `id:${el.id}` : (el.dataset?.scrollKey ? `k:${el.dataset.scrollKey}` : `i:${idx}`);
+      if (el.scrollLeft > 0 || el.scrollTop > 0) {
+        saved.set(key, { left: el.scrollLeft, top: el.scrollTop });
+      }
+      idx += 1;
+    }
+  }
+  container.innerHTML = html;
+  const rootPos = saved.get(rootKey);
+  if (rootPos) {
+    if (rootPos.left > 0) container.scrollLeft = rootPos.left;
+    if (rootPos.top > 0) container.scrollTop = rootPos.top;
+  }
+  if (saved.size > 1) {
+    const newScrollables = container.querySelectorAll('.table-wrap, [data-scroll-key], *');
+    let nIdx = 0;
+    for (const el of newScrollables) {
+      if (el.classList?.contains('table-wrap') || el.hasAttribute('data-scroll-key') || el.scrollWidth > el.clientWidth) {
+        const key = el.id ? `id:${el.id}` : (el.dataset?.scrollKey ? `k:${el.dataset.scrollKey}` : `i:${nIdx}`);
+        const pos = saved.get(key);
+        if (pos) {
+          if (pos.left > 0) el.scrollLeft = pos.left;
+          if (pos.top > 0) el.scrollTop = pos.top;
+        }
+        nIdx += 1;
+      }
+    }
+  }
+}
 function tipHtml(texte) {
   if (!texte) return '';
   return `<button type="button" class="tip" tabindex="0" aria-label="${esc(t('common.help'))}" data-tip="${esc(texte)}">?</button>`;
@@ -1406,33 +1444,57 @@ function rendreDashboard(s) {
     pct: d.pct_utilise ?? 0,
   });
 
-  // Active recordings table (fixed columns + smoothed bitrate)
+  // Active recordings table (fixed columns + smoothed bitrate, preserves horizontal scroll)
   const boxRec = document.getElementById('box-recordings');
   if (!recKeys.length) {
     boxRec.innerHTML = `<div class="empty">${esc(t('dashboard.empty_recordings'))}</div>`;
   } else {
-    boxRec.innerHTML = `<div class="table-wrap"><table class="rec-table"><colgroup>
-        <col style="width:22%;"><col style="width:14%;"><col style="width:14%;"><col style="width:14%;"><col style="width:16%;"><col style="width:20%;">
-      </colgroup><thead><tr><th>${esc(t('dashboard.col_channel'))}</th><th>${esc(t('dashboard.col_tool'))}</th><th>${esc(t('dashboard.col_duration'))}</th><th>${esc(t('dashboard.col_size'))}</th><th>${esc(t('dashboard.col_bitrate'))}</th><th>${esc(t('dashboard.col_actions'))}</th></tr></thead><tbody>` +
-      recKeys.map(cle => {
+    const recSig = recKeys.join('\u0001');
+    const existingWrap = boxRec.querySelector('.table-wrap');
+    const existingTbody = existingWrap ? existingWrap.querySelector('tbody[data-keys]') : null;
+    const calcDebit = (m) => {
+      let debitVal = Number(m.debit_mbps || 0);
+      if (debitVal <= 0 && m.duree_ecoulee_sec >= 5 && m.taille_mo > 0) {
+        debitVal = (m.taille_mo * 8.388608) / m.duree_ecoulee_sec;
+      }
+      return debitVal > 0 ? `${debitVal.toFixed(2)} ${t('common.unit_mbps')}` : '—';
+    };
+    if (existingTbody && existingTbody.dataset.keys === recSig) {
+      recKeys.forEach(cle => {
         const m = recs[cle];
-        let debitVal = Number(m.debit_mbps || 0);
-        if (debitVal <= 0 && m.duree_ecoulee_sec >= 5 && m.taille_mo > 0) {
-          debitVal = (m.taille_mo * 8.388608) / m.duree_ecoulee_sec;
-        }
-        const debitStr = debitVal > 0 ? `${debitVal.toFixed(2)} ${t('common.unit_mbps')}` : '—';
-        return `<tr>
-          <td><strong>${esc(m.nom)}</strong> <span class="badge ${esc(m.plateforme)}">${esc(m.plateforme)}</span></td>
-          <td>${esc(m.outil || '?')}</td>
-          <td class="num">${fmtDur(m.duree_ecoulee_sec)}</td>
-          <td class="num">${fmtSizeMb(m.taille_mo)}</td>
-          <td class="num">${debitStr}</td>
-          <td style="white-space:nowrap;">
-            <button class="btn sm" onclick="voirLogRec('${esc(cle)}')">${esc(t('actions.view_log'))}</button>
-            <button class="btn danger sm" onclick="arreterRec('${esc(cle)}')">${esc(t('actions.stop'))}</button>
-          </td>
-        </tr>`;
-      }).join('') + '</tbody></table></div>';
+        const tr = existingTbody.querySelector(`tr[data-key="${CSS.escape(cle)}"]`);
+        if (!tr) return;
+        const cOutil = tr.querySelector('[data-col="outil"]');
+        const cDuree = tr.querySelector('[data-col="duree"]');
+        const cTaille = tr.querySelector('[data-col="taille"]');
+        const cDebit = tr.querySelector('[data-col="debit"]');
+        if (cOutil) cOutil.textContent = m.outil || '?';
+        if (cDuree) cDuree.textContent = fmtDur(m.duree_ecoulee_sec);
+        if (cTaille) cTaille.textContent = fmtSizeMb(m.taille_mo);
+        if (cDebit) cDebit.textContent = calcDebit(m);
+      });
+    } else {
+      const prevScrollLeft = existingWrap ? existingWrap.scrollLeft : 0;
+      boxRec.innerHTML = `<div class="table-wrap"><table class="rec-table"><colgroup>
+          <col style="width:22%;"><col style="width:14%;"><col style="width:14%;"><col style="width:14%;"><col style="width:16%;"><col style="width:20%;">
+        </colgroup><thead><tr><th>${esc(t('dashboard.col_channel'))}</th><th>${esc(t('dashboard.col_tool'))}</th><th>${esc(t('dashboard.col_duration'))}</th><th>${esc(t('dashboard.col_size'))}</th><th>${esc(t('dashboard.col_bitrate'))}</th><th>${esc(t('dashboard.col_actions'))}</th></tr></thead><tbody data-keys="${esc(recSig)}">` +
+        recKeys.map(cle => {
+          const m = recs[cle];
+          return `<tr data-key="${esc(cle)}">
+            <td><strong>${esc(m.nom)}</strong> <span class="badge ${esc(m.plateforme)}">${esc(m.plateforme)}</span></td>
+            <td data-col="outil">${esc(m.outil || '?')}</td>
+            <td class="num" data-col="duree">${fmtDur(m.duree_ecoulee_sec)}</td>
+            <td class="num" data-col="taille">${fmtSizeMb(m.taille_mo)}</td>
+            <td class="num" data-col="debit">${calcDebit(m)}</td>
+            <td style="white-space:nowrap;">
+              <button class="btn sm" onclick="voirLogRec('${esc(cle)}')">${esc(t('actions.view_log'))}</button>
+              <button class="btn danger sm" onclick="arreterRec('${esc(cle)}')">${esc(t('actions.stop'))}</button>
+            </td>
+          </tr>`;
+        }).join('') + '</tbody></table></div>';
+      const newWrap = boxRec.querySelector('.table-wrap');
+      if (newWrap && prevScrollLeft > 0) newWrap.scrollLeft = prevScrollLeft;
+    }
   }
 
   // Active downloads
@@ -1452,19 +1514,39 @@ function rendreDashboard(s) {
     }).join('');
   }
 
-  // Upload queue
+  // Upload queue (preserves horizontal scroll)
   const qFiles = s.upload_queue || [];
   document.getElementById('cnt-queue').textContent = qFiles.length;
   const boxQ = document.getElementById('box-queue');
   if (!qFiles.length) {
     boxQ.innerHTML = `<div class="empty">${esc(t('dashboard.empty_queue'))}</div>`;
   } else {
-    boxQ.innerHTML = `<div class="table-wrap"><table><thead><tr><th>${esc(t('dashboard.col_file'))}</th><th>${esc(t('dashboard.col_size'))}</th><th>${esc(t('dashboard.col_ocr'))}</th></tr></thead><tbody>` +
-      qFiles.map(f => `<tr>
-        <td>${esc(f.fichier)}</td>
-        <td class="num">${fmtSizeMb(f.taille_mo)}</td>
-        <td>${f.a_cache_chapitres ? `<span class="badge public">${esc(t('dashboard.ocr_cached'))}</span>` : `<span class="badge unlisted">${esc(t('dashboard.ocr_pending'))}</span>`}</td>
-      </tr>`).join('') + '</tbody></table></div>';
+    const qSig = qFiles.map(f => f.fichier).join('\u0001');
+    const qWrap = boxQ.querySelector('.table-wrap');
+    const qTbody = qWrap ? qWrap.querySelector('tbody[data-keys]') : null;
+    if (qTbody && qTbody.dataset.keys === qSig) {
+      qFiles.forEach(f => {
+        const tr = qTbody.querySelector(`tr[data-key="${CSS.escape(f.fichier)}"]`);
+        if (!tr) return;
+        const cTaille = tr.querySelector('[data-col="taille"]');
+        const cOcr = tr.querySelector('[data-col="ocr"] .badge');
+        if (cTaille) cTaille.textContent = fmtSizeMb(f.taille_mo);
+        if (cOcr) {
+          cOcr.className = f.a_cache_chapitres ? 'badge public' : 'badge unlisted';
+          cOcr.textContent = f.a_cache_chapitres ? t('dashboard.ocr_cached') : t('dashboard.ocr_pending');
+        }
+      });
+    } else {
+      const prevScrollLeft = qWrap ? qWrap.scrollLeft : 0;
+      boxQ.innerHTML = `<div class="table-wrap"><table><thead><tr><th>${esc(t('dashboard.col_file'))}</th><th>${esc(t('dashboard.col_size'))}</th><th>${esc(t('dashboard.col_ocr'))}</th></tr></thead><tbody data-keys="${esc(qSig)}">` +
+        qFiles.map(f => `<tr data-key="${esc(f.fichier)}">
+          <td>${esc(f.fichier)}</td>
+          <td class="num" data-col="taille">${fmtSizeMb(f.taille_mo)}</td>
+          <td data-col="ocr">${f.a_cache_chapitres ? `<span class="badge public">${esc(t('dashboard.ocr_cached'))}</span>` : `<span class="badge unlisted">${esc(t('dashboard.ocr_pending'))}</span>`}</td>
+        </tr>`).join('') + '</tbody></table></div>';
+      const newWrap = boxQ.querySelector('.table-wrap');
+      if (newWrap && prevScrollLeft > 0) newWrap.scrollLeft = prevScrollLeft;
+    }
   }
 
   // Post-Live waiting room & Failed retries
@@ -1477,34 +1559,64 @@ function rendreDashboard(s) {
   const fails = s.failed_retries || {};
   const failKeys = Object.keys(fails);
   document.getElementById('cnt-failed').textContent = failKeys.length;
-  document.getElementById('box-failed').innerHTML = failKeys.length
-    ? `<div class="table-wrap"><table><thead><tr><th>${esc(t('dashboard.col_failure'))}</th><th>${esc(t('dashboard.col_attempts'))}</th><th>${esc(t('dashboard.col_next_retry'))}</th><th></th></tr></thead><tbody>` +
-      failKeys.map(fn => {
+  const boxFailed = document.getElementById('box-failed');
+  if (!failKeys.length) {
+    boxFailed.innerHTML = `<div class="empty">${esc(t('dashboard.empty_failed'))}</div>`;
+  } else {
+    const fSig = failKeys.join('\u0001');
+    const fWrap = boxFailed.querySelector('.table-wrap');
+    const fTbody = fWrap ? fWrap.querySelector('tbody[data-keys]') : null;
+    if (fTbody && fTbody.dataset.keys === fSig) {
+      failKeys.forEach(fn => {
         const m = fails[fn];
         const nextStr = m.prochain_essai ? new Date(m.prochain_essai * 1000).toLocaleTimeString() : '—';
-        return `<tr>
-          <td title="${esc(m.derniere_erreur || '')}">${esc(fn)} ${m.quota ? `<span class="badge warn">${esc(t('dashboard.badge_quota'))}</span>` : ''}</td>
-          <td class="num">${m.tentatives || 0}</td>
-          <td class="num">${esc(nextStr)}</td>
-          <td><button class="btn sm primary" onclick="relancerFailed('${esc(fn)}')">${esc(t('actions.retry'))}</button></td>
-        </tr>`;
-      }).join('') + '</tbody></table></div>'
-    : `<div class="empty">${esc(t('dashboard.empty_failed'))}</div>`;
+        const tr = fTbody.querySelector(`tr[data-key="${CSS.escape(fn)}"]`);
+        if (!tr) return;
+        const cTent = tr.querySelector('[data-col="tentatives"]');
+        const cNext = tr.querySelector('[data-col="prochain"]');
+        if (cTent) cTent.textContent = String(m.tentatives || 0);
+        if (cNext) cNext.textContent = nextStr;
+      });
+    } else {
+      const prevScrollLeft = fWrap ? fWrap.scrollLeft : 0;
+      boxFailed.innerHTML = `<div class="table-wrap"><table><thead><tr><th>${esc(t('dashboard.col_failure'))}</th><th>${esc(t('dashboard.col_attempts'))}</th><th>${esc(t('dashboard.col_next_retry'))}</th><th></th></tr></thead><tbody data-keys="${esc(fSig)}">` +
+        failKeys.map(fn => {
+          const m = fails[fn];
+          const nextStr = m.prochain_essai ? new Date(m.prochain_essai * 1000).toLocaleTimeString() : '—';
+          return `<tr data-key="${esc(fn)}">
+            <td title="${esc(m.derniere_erreur || '')}">${esc(fn)} ${m.quota ? `<span class="badge warn">${esc(t('dashboard.badge_quota'))}</span>` : ''}</td>
+            <td class="num" data-col="tentatives">${m.tentatives || 0}</td>
+            <td class="num" data-col="prochain">${esc(nextStr)}</td>
+            <td><button class="btn sm primary" onclick="relancerFailed('${esc(fn)}')">${esc(t('actions.retry'))}</button></td>
+          </tr>`;
+        }).join('') + '</tbody></table></div>';
+      const newWrap = boxFailed.querySelector('.table-wrap');
+      if (newWrap && prevScrollLeft > 0) newWrap.scrollLeft = prevScrollLeft;
+    }
+  }
 
-  // Recent uploads (compact 5-row summary; full history in VOD Manager)
+  // Recent uploads (compact 5-row summary; preserves horizontal scroll)
   const recents = (s.derniers_uploads || []).slice().reverse().slice(0, 5);
   const boxRecents = document.getElementById('box-recent');
   if (!recents.length) {
     boxRecents.innerHTML = `<div class="empty">${esc(t('dashboard.empty_recent'))}</div>`;
   } else {
-    boxRecents.innerHTML = `<div class="table-wrap"><table><thead><tr><th>${esc(t('dashboard.col_date'))}</th><th>${esc(t('dashboard.col_title'))}</th><th>${esc(t('dashboard.col_type'))}</th><th>${esc(t('dashboard.col_chapters'))}</th><th>${esc(t('dashboard.col_link'))}</th></tr></thead><tbody>` +
-      recents.map(u => `<tr>
-        <td class="num">${esc((u.date || '').replace('T', ' '))}</td>
-        <td>${esc(u.titre)}</td>
-        <td>${rendreTypeEtSource(u.type_capture, u.source_dl, '')}</td>
-        <td class="num">${u.chapitres_nb || 0}</td>
-        <td>${u.url_youtube ? `<a href="${esc(u.url_youtube)}" target="_blank" rel="noopener">${esc(u.video_id)} ↗</a>` : '—'}</td>
-      </tr>`).join('') + '</tbody></table></div>';
+    const rSig = recents.map(u => `${u.video_id || ''}:${u.date || ''}:${u.chapitres_nb || 0}`).join('\u0001');
+    const rWrap = boxRecents.querySelector('.table-wrap');
+    const rTbody = rWrap ? rWrap.querySelector('tbody[data-keys]') : null;
+    if (!rTbody || rTbody.dataset.keys !== rSig) {
+      const prevScrollLeft = rWrap ? rWrap.scrollLeft : 0;
+      boxRecents.innerHTML = `<div class="table-wrap"><table><thead><tr><th>${esc(t('dashboard.col_date'))}</th><th>${esc(t('dashboard.col_title'))}</th><th>${esc(t('dashboard.col_type'))}</th><th>${esc(t('dashboard.col_chapters'))}</th><th>${esc(t('dashboard.col_link'))}</th></tr></thead><tbody data-keys="${esc(rSig)}">` +
+        recents.map(u => `<tr>
+          <td class="num">${esc((u.date || '').replace('T', ' '))}</td>
+          <td>${esc(u.titre)}</td>
+          <td>${rendreTypeEtSource(u.type_capture, u.source_dl, '')}</td>
+          <td class="num">${u.chapitres_nb || 0}</td>
+          <td>${u.url_youtube ? `<a href="${esc(u.url_youtube)}" target="_blank" rel="noopener">${esc(u.video_id)} ↗</a>` : '—'}</td>
+        </tr>`).join('') + '</tbody></table></div>';
+      const newWrap = boxRecents.querySelector('.table-wrap');
+      if (newWrap && prevScrollLeft > 0) newWrap.scrollLeft = prevScrollLeft;
+    }
   }
 }
 
@@ -1660,19 +1772,26 @@ function ajouterEntreeLog(entry) {
   }
   if (logCorrespondFiltre(entry)) {
     const box = document.getElementById('log-box');
-    box.appendChild(formaterLigneLog(entry));
-    if (STATE.autoScroll) box.scrollTop = box.scrollHeight;
+    const nearTop = box.scrollTop <= 15;
+    const prevHeight = box.scrollHeight;
+    box.prepend(formaterLigneLog(entry));
+    if (STATE.autoScroll && nearTop) {
+      box.scrollTop = 0;
+    } else if (!nearTop) {
+      box.scrollTop += (box.scrollHeight - prevHeight);
+    }
   }
 }
 function redessinerLogs() {
   const box = document.getElementById('log-box');
   box.innerHTML = '';
   const frag = document.createDocumentFragment();
-  for (const e of STATE.logs) {
+  for (let i = STATE.logs.length - 1; i >= 0; i--) {
+    const e = STATE.logs[i];
     if (logCorrespondFiltre(e)) frag.appendChild(formaterLigneLog(e));
   }
   box.appendChild(frag);
-  if (STATE.autoScroll) box.scrollTop = box.scrollHeight;
+  if (STATE.autoScroll) box.scrollTop = 0;
 }
 function arreterPollingLogs() {
   if (STATE.logPollTimer) { clearInterval(STATE.logPollTimer); STATE.logPollTimer = null; }
@@ -1744,6 +1863,10 @@ function majBoutonAutoScroll() {
 function toggleLogAutoScroll() {
   STATE.autoScroll = !STATE.autoScroll;
   majBoutonAutoScroll();
+  if (STATE.autoScroll) {
+    const box = document.getElementById('log-box');
+    if (box) box.scrollTop = 0;
+  }
 }
 function clearLogsView() { STATE.logs = []; STATE.logIds.clear(); redessinerLogs(); }
 document.getElementById('log-filter-lvl').addEventListener('change', redessinerLogs);
@@ -3822,7 +3945,7 @@ async function rafraichirHealth() {
       { key: 'disk_write_mbs', label: t('health.chart_series_write'), short: t('health.chart_series_write_short'), color: '#f59e0b' },
     ], { minMax: 2, unite: t('health.chart_disk_unit') });
 
-    // Local auth tokens & cookies status (zero secret values exposed)
+    // Local auth tokens & cookies status (zero secret values exposed; preserves horizontal scroll)
     const authItems = h.auth_sante?.items || [];
     const aBox = document.getElementById('hl-auth-box');
     if (aBox) {
@@ -3831,30 +3954,33 @@ async function rafraichirHealth() {
       } else {
         const badgeCls = st => st === 'ok' ? 'public' : (st === 'warn' ? 'warn' : (st === 'err' ? 'err' : 'unlisted'));
         const badgeLbl = st => st === 'ok' ? t('status.ok') : (st === 'warn' ? t('status.watch') : (st === 'err' ? t('status.renew') : t('status.missing')));
-        aBox.innerHTML = `<div class="table-wrap"><table><thead><tr><th>${esc(t('health.col_component'))}</th><th>${esc(t('health.col_file'))}</th><th>${esc(t('health.col_status'))}</th><th>${esc(t('health.col_detail'))}</th></tr></thead><tbody>` +
-          authItems.map(it => {
-            const nomKey = `health.auth_names.${it.id}`;
-            const nomAff = t(nomKey) !== nomKey ? t(nomKey) : it.nom;
-            return `<tr>
-              <td><strong>${esc(nomAff)}</strong></td>
-              <td><code>${esc(it.fichier)}</code></td>
-              <td><span class="badge ${badgeCls(it.statut)}">${esc(badgeLbl(it.statut))}</span></td>
-              <td class="kpi-sub">${esc(formaterDetailAuth(it))}</td>
-            </tr>`;
-          }).join('') + '</tbody></table></div>';
+        const rowsHtml = authItems.map(it => {
+          const nomKey = `health.auth_names.${it.id}`;
+          const nomAff = t(nomKey) !== nomKey ? t(nomKey) : it.nom;
+          return `<tr>
+            <td><strong>${esc(nomAff)}</strong></td>
+            <td><code>${esc(it.fichier)}</code></td>
+            <td><span class="badge ${badgeCls(it.statut)}">${esc(badgeLbl(it.statut))}</span></td>
+            <td class="kpi-sub">${esc(formaterDetailAuth(it))}</td>
+          </tr>`;
+        }).join('');
+        const aTbody = aBox.querySelector('.table-wrap table tbody');
+        if (aTbody) {
+          aTbody.innerHTML = rowsHtml;
+        } else {
+          setHtmlPreservingScroll(aBox, `<div class="table-wrap" data-scroll-key="hl-auth"><table><thead><tr><th>${esc(t('health.col_component'))}</th><th>${esc(t('health.col_file'))}</th><th>${esc(t('health.col_status'))}</th><th>${esc(t('health.col_detail'))}</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>`);
+        }
       }
     }
 
-    // Pipeline process table
+    // Pipeline process table (preserves horizontal scroll)
     const procs = h.processus || [];
     document.getElementById('hl-proc-cnt').textContent = procs.length;
     const pBox = document.getElementById('hl-proc-box');
     if (!procs.length) {
       pBox.innerHTML = `<div class="empty">${esc(t('health.procs_empty'))}</div>`;
     } else {
-      pBox.innerHTML = `<div class="table-wrap"><table class="proc-table"><thead><tr>
-        <th>${esc(t('health.col_pid'))}</th><th>${esc(t('health.col_process'))}</th><th>${esc(t('health.col_role'))}</th><th>${esc(t('health.col_cpu'))}</th><th>${esc(t('health.col_ram'))}</th><th>${esc(t('health.col_uptime'))}</th><th>${esc(t('health.col_cmd'))}</th>
-      </tr></thead><tbody>` + procs.map(p => `<tr>
+      const procRowsHtml = procs.map(p => `<tr>
         <td class="num"><code>${p.pid}</code></td>
         <td><strong>${esc(p.nom)}</strong></td>
         <td><span class="badge ${(p.role === 'orchestrator' || p.role === 'orchestrateur') ? 'info' : ((p.role === 'recording' || p.role === 'enregistrement') ? 'public' : 'warn')}">${esc(libelleRoleProcessus(p.role))}</span></td>
@@ -3862,7 +3988,15 @@ async function rafraichirHealth() {
         <td class="num">${(p.ram_mo ?? 0).toFixed(1)} ${esc(t('common.unit_mb'))}</td>
         <td class="num">${fmtDur(p.uptime_sec)}</td>
         <td class="kpi-sub" style="word-break:break-all;">${esc(p.cmd || '')}</td>
-      </tr>`).join('') + '</tbody></table></div>';
+      </tr>`).join('');
+      const pTbody = pBox.querySelector('.table-wrap table tbody');
+      if (pTbody) {
+        pTbody.innerHTML = procRowsHtml;
+      } else {
+        setHtmlPreservingScroll(pBox, `<div class="table-wrap" data-scroll-key="hl-proc"><table class="proc-table"><thead><tr>
+          <th>${esc(t('health.col_pid'))}</th><th>${esc(t('health.col_process'))}</th><th>${esc(t('health.col_role'))}</th><th>${esc(t('health.col_cpu'))}</th><th>${esc(t('health.col_ram'))}</th><th>${esc(t('health.col_uptime'))}</th><th>${esc(t('health.col_cmd'))}</th>
+        </tr></thead><tbody>${procRowsHtml}</tbody></table></div>`);
+      }
     }
   } catch (e) {
     // quiet background refresh

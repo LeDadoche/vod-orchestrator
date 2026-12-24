@@ -17,6 +17,7 @@ config.json
 streamers.json
 
 # Runtime state, quotas, backups & logs
+downloaded_files/
 logs/
 backups_descriptions/
 backups_critiques/
@@ -62,3 +63,6 @@ __pycache__/
 .venv/
 venv/
 node_modules/
+
+# Instructions
+AGENTS.md
