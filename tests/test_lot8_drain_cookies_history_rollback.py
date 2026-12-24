@@ -149,8 +149,10 @@ def test_mode_drain_bloque_nouveau_live_et_notifie_quand_libre(tmp_path):
         _arreter_webui_isole(srv, old_env)
 
 
-def test_cookies_import_et_sante_auth_sans_fuite_secrets(tmp_path):
+def test_cookies_import_et_sante_auth_sans_fuite_secrets(tmp_path, monkeypatch):
     """Teste POST /api/actions/cookies/import et GET /api/health (auth_sante) sans exposer aucune valeur secrète."""
+    import cookie_health as _ch
+    monkeypatch.setattr(_ch, "SONDE_AUTO", False)  # no real yt-dlp probe in tests
     srv, base, cfg_dir, old_env = _demarrer_webui_isole(tmp_path)
     try:
         # Place un faux token OAuth avec refresh_token pour vérifier l'inspection sans fuite
@@ -178,7 +180,7 @@ def test_cookies_import_et_sante_auth_sans_fuite_secrets(tmp_path):
         # Import Netscape valide -> 200 + écriture yt_cookies.txt + maj config.json
         netscape = (
             "# Netscape HTTP Cookie File\n"
-            ".youtube.com\tTRUE\t/\tTRUE\t2000000000\tSID\tfake_sid_value_123\n"
+            ".youtube.com\tTRUE\t/\tTRUE\t2000000000\tSAPISID\tfake_sid_value_123\n"
             ".google.com\tTRUE\t/\tTRUE\t2000000000\tHSID\tfake_hsid_value_456\n"
         )
         code, res = _post_json(
@@ -318,3 +320,97 @@ def test_backup_import_local_et_html_lot8(tmp_path):
             assert marqueur in html, f"Marqueur Lot 8 absent : {marqueur}"
     finally:
         _arreter_webui_isole(srv, old_env)
+
+
+# --- Cookie health (hardened local check, probe, passive invalidation, alert tiers) ---
+import time as _time
+
+import cookie_health
+
+
+def _ecrire_cookies(p, lignes):
+    p.write_text("# Netscape HTTP Cookie File\n" + "".join(l + "\n" for l in lignes), encoding="utf-8")
+
+
+class _FakeNotifier:
+    def __init__(self):
+        self.appels = []
+
+    def notifier_auth_ou_cookies_expire(self, contexte, detail=""):
+        self.appels.append((contexte, detail))
+
+
+def test_cookie_health_cles_auth_et_expiration_proche(tmp_path):
+    now = 1_800_000_000
+    p = tmp_path / "yt_cookies.txt"
+    _ecrire_cookies(p, [
+        f".youtube.com\tTRUE\t/\tTRUE\t{now + 40 * 86400}\tSAPISID\tx",
+        f".youtube.com\tTRUE\t/\tTRUE\t{now + 3 * 86400}\t__Secure-3PSID\ty",
+        f".youtube.com\tTRUE\t/\tTRUE\t{now + 1 * 86400}\tPREF\tz",  # not auth -> ignored
+    ])
+    ana = cookie_health.analyser_cookies(str(p))
+    assert ana["nb_cookies"] == 3
+    assert ana["auth_presents"] == ["SAPISID", "__Secure-3PSID"]
+    assert ana["expiration_proche"] == now + 3 * 86400
+    # Only non-auth cookies -> expired / no_auth even if 'many' cookies
+    _ecrire_cookies(p, [f".youtube.com\tTRUE\t/\tTRUE\t{now + 9999}\tPREF\tz"])
+    ev = cookie_health.evaluer(str(p), maintenant=now)
+    assert (ev["niveau"], ev["raison"]) == ("expired", "no_auth")
+
+
+def test_cookie_health_paliers_soon_expired_et_reset(tmp_path):
+    now = _time.time()
+    p = tmp_path / "yt_cookies.txt"
+    _ecrire_cookies(p, [f".youtube.com\tTRUE\t/\tTRUE\t{int(now + 5 * 86400)}\tSAPISID\tx"])
+    n = _FakeNotifier()
+    assert cookie_health.evaluer(str(p))["niveau"] == "soon"
+    assert cookie_health.alerter_si_necessaire(str(p), n) is True
+    assert cookie_health.alerter_si_necessaire(str(p), n) is False  # anti-spam
+    assert len(n.appels) == 1 and "expiring soon" in n.appels[0][0]
+    # Passive invalidation -> expired tier, once
+    assert cookie_health.marquer_invalide(str(p), notifier=n) is True
+    assert cookie_health.evaluer(str(p))["niveau"] == "expired"
+    assert cookie_health.alerter_si_necessaire(str(p), n) is False
+    assert len(n.appels) == 2 and "expired or revoked" in n.appels[1][0]
+    # File replaced -> state reset, healthy cookies, new 'soon' alert possible later
+    _ecrire_cookies(p, [f".youtube.com\tTRUE\t/\tTRUE\t{int(now + 200 * 86400)}\tSAPISID\tnew"])
+    assert cookie_health.evaluer(str(p))["niveau"] == "ok"
+    assert cookie_health.lire_etat(str(p))["palier_alerte"] == ""
+    # Age threshold (configurable)
+    assert cookie_health.evaluer(str(p), age_alerte_jours=0)["raison"] == "age"
+    # Only SID (no SAPISID / __Secure-3PAPISID / LOGIN_INFO) -> missing_auth
+    _ecrire_cookies(p, [f".youtube.com\tTRUE\t/\tTRUE\t{int(now + 200 * 86400)}\tSID\tx"])
+    ev = cookie_health.evaluer(str(p))
+    assert (ev["niveau"], ev["raison"]) == ("expired", "missing_auth")
+
+
+def test_cookie_health_sonde_cache_12h_et_detection_revocation(tmp_path):
+    now = _time.time()
+    p = tmp_path / "yt_cookies.txt"
+    _ecrire_cookies(p, [f".youtube.com\tTRUE\t/\tTRUE\t{int(now + 90 * 86400)}\tSAPISID\tx"])
+    appels = []
+
+    def runner_ok(cmd):
+        appels.append(cmd)
+        return 0, ""
+
+    assert cookie_health.tester_sonde(str(p), runner=runner_ok)["resultat"] == "ok"
+    cookie_health.tester_sonde(str(p), runner=runner_ok)  # cached
+    assert len(appels) == 1
+    cmd = appels[0]
+    assert "--flat-playlist" in cmd and "--playlist-end" in cmd and cmd[-1] == ":ytsubs"
+    assert cmd[cmd.index("--cookies") + 1] == str(p)
+    n = _FakeNotifier()
+    r = cookie_health.tester_sonde(str(p), force=True, notifier=n,
+                                   runner=lambda c: (1, "ERROR: Login details are needed to download this content"))
+    assert r["resultat"] == "invalid"
+    assert "Login details are needed" in r["detail"]
+    assert cookie_health.evaluer(str(p))["niveau"] == "expired"
+    assert len(n.appels) == 1
+    # Network error: inconclusive, does not blame cookies, keeps sanitized detail
+    r2 = cookie_health.tester_sonde(str(p), force=True, runner=lambda c: (1, "Temporary failure in name resolution"))
+    assert r2["resultat"] == "unknown"
+    assert "Temporary failure" in r2["detail"]
+    assert cookie_health.evaluer(str(p))["niveau"] == "expired"  # previous invalid flag kept until probe ok
+    assert cookie_health.tester_sonde(str(p), force=True, runner=runner_ok)["resultat"] == "ok"
+    assert cookie_health.evaluer(str(p))["niveau"] == "ok"

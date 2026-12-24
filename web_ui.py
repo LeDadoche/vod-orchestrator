@@ -48,6 +48,7 @@ from vod_common import (
     sanitiser_segment_chemin,
     valider_spec_cookies_browser,
 )
+import cookie_health
 from discord_notifier import DiscordNotifier, EVENEMENTS_DISCORD_DEFAUT
 from system_health import SystemMetricsCollector, HealthcheckPinger
 
@@ -884,6 +885,33 @@ class WebUIContext:
                 return cand
         return os.path.join(self.dir_config, "yt_cookies.txt")
 
+    def _planifier_sonde_cookies(self, p_cookies):
+        """Runs the cached (12h) real yt-dlp probe in the background (never blocks the API)."""
+        if not cookie_health.SONDE_AUTO or getattr(self, "_sonde_cookies_en_cours", False):
+            return
+        s = cookie_health.lire_etat(p_cookies).get("sonde") or {}
+        if s and (time.time() - float(s.get("ts", 0))) < cookie_health.SONDE_INTERVALLE_SEC:
+            return
+        self._sonde_cookies_en_cours = True
+
+        def _t():
+            try:
+                cookie_health.tester_sonde(p_cookies, notifier=self.discord_notifier)
+            finally:
+                self._sonde_cookies_en_cours = False
+
+        threading.Thread(target=_t, name="CookiesProbe", daemon=True).start()
+
+    def tester_cookies_ytdlp(self):
+        """"Test" action: forces the real probe now and returns the refreshed cookie health item."""
+        p = self.resoudre_chemin_cookies()
+        if not os.path.isfile(p):
+            return {"ok": False, "message": "yt_cookies.txt missing."}
+        sonde = cookie_health.tester_sonde(p, force=True, notifier=self.discord_notifier)
+        item = next((i for i in self.diagnostiquer_sante_auth()["items"] if i["id"] == "yt_cookies"), {})
+        detail = str(sonde.get("detail") or "")
+        return {"ok": sonde.get("resultat") == "ok", "sonde": sonde, "detail": detail, "item": item}
+
     def diagnostiquer_sante_auth(self):
         """
         Returns health metadata (presence, age, expiry — NEVER secret values)
@@ -903,23 +931,20 @@ class WebUIContext:
         p_cookies = self.resoudre_chemin_cookies()
         if os.path.isfile(p_cookies):
             age_c = _age_jours(p_cookies)
-            nb_c = 0
+            cfg_h = self.lire_config()
             try:
-                with open(p_cookies, "r", encoding="utf-8", errors="replace") as f:
-                    for lig in f:
-                        s = lig.strip()
-                        if s and not s.startswith("#") and len(s.split("\t")) >= 7:
-                            nb_c += 1
-            except OSError:
-                pass
-            if nb_c == 0:
-                st_c, det_c = "warn", "File present but 0 Netscape cookies detected"
-            elif age_c is not None and age_c >= 120:
-                st_c, det_c = "err", f"{nb_c} cookie(s) · {age_c:.0f}d (renewal needed)"
-            elif age_c is not None and age_c >= 60:
-                st_c, det_c = "warn", f"{nb_c} cookie(s) · {age_c:.0f}d (aging)"
-            else:
-                st_c, det_c = "ok", f"{nb_c} cookie(s) · {age_c:.0f}d" if age_c is not None else f"{nb_c} cookie(s)"
+                age_seuil = float(cfg_h.get("yt_cookies_age_alert_days") or cookie_health.AGE_ALERTE_JOURS_DEFAUT)
+            except (TypeError, ValueError):
+                age_seuil = float(cookie_health.AGE_ALERTE_JOURS_DEFAUT)
+            ev_c = cookie_health.evaluer(p_cookies, age_alerte_jours=age_seuil)
+            nb_c = ev_c["nb_cookies"]
+            niveau_c = ev_c["niveau"]
+            st_c = {"ok": "ok", "soon": "warn"}.get(niveau_c, "err")
+            det_c = f"{nb_c} cookie(s) · {niveau_c} ({ev_c['raison']})"
+            self._planifier_sonde_cookies(p_cookies)
+            # One alert per tier (soon / expired), reset when the file changes
+            cookie_health.alerter_si_necessaire(
+                p_cookies, self.discord_notifier, age_alerte_jours=age_seuil)
             items.append({
                 "id": "yt_cookies",
                 "nom": "yt-dlp cookies",
@@ -929,6 +954,11 @@ class WebUIContext:
                 "nb_cookies": nb_c,
                 "statut": st_c,
                 "detail": det_c,
+                "cookie_niveau": niveau_c,
+                "cookie_raison": ev_c["raison"],
+                "jours_restants": ev_c["jours_restants"],
+                "auth_presents": ev_c["auth_presents"],
+                "sonde": ev_c["sonde"],
             })
         else:
             items.append({
@@ -2062,11 +2092,16 @@ def _creer_handler(ctx: WebUIContext):
                             pass
                 return
 
+            if path == "/api/actions/cookies/test":
+                res_ck = ctx.tester_cookies_ytdlp()
+                self._envoyer_json(res_ck, status=HTTPStatus.OK)
+                return
+
             if path == "/api/actions/discord-test":
                 canal = str(body.get("canal") or "alertes").strip().lower()
                 if canal not in ("alertes", "uploads", "default"):
                     canal = "alertes"
-                ok, msg = ctx.discord_notifier.envoyer_test(canal=canal)
+                ok, msg = ctx.discord_notifier.envoyer_test(canal=canal, is_test=True)
                 self._envoyer_json(
                     {"ok": ok, "message": f"Test notification sent (#{canal})." if ok else msg},
                     status=HTTPStatus.OK if ok else HTTPStatus.BAD_REQUEST,
@@ -2076,7 +2111,7 @@ def _creer_handler(ctx: WebUIContext):
             if path == "/api/discord/test-event":
                 event_id = str(body.get("event_id") or "").strip()
                 override = body.get("override") if isinstance(body.get("override"), dict) else None
-                ok, msg = ctx.discord_notifier.envoyer_test_evenement(event_id, override=override)
+                ok, msg = ctx.discord_notifier.envoyer_test_evenement(event_id, override=override, is_test=True)
                 self._envoyer_json(
                     {"ok": ok, "message": f"Preview '{event_id}' sent to Discord." if ok else msg},
                     status=HTTPStatus.OK if ok else HTTPStatus.BAD_REQUEST,

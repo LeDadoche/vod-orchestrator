@@ -332,6 +332,22 @@ def resoudre_options_cookies_ytdlp(cookies_file=None, cookies_browser=None, chem
     return [], "none (anonymous)"
 
 
+def _invalider_cookies_passif(cookies_args, detail=""):
+    """Passive invalidation: bot-check error with a cookies file -> mark it EXPIRED/INVALID + Discord alert."""
+    try:
+        if "--cookies" not in cookies_args:
+            return
+        chemin = cookies_args[cookies_args.index("--cookies") + 1]
+        from discord_notifier import DiscordNotifier
+        import cookie_health
+        cookie_health.marquer_invalide(
+            chemin, "Sign in to confirm you're not a bot",
+            notifier=DiscordNotifier(CHEMINS["fichier_secrets"]),
+        )
+    except Exception as e:
+        logger.warning(f"[Cookies] Passive invalidation failed: {e}")
+
+
 def telecharger_video_legere_yt(
     video_id,
     dossier_temp,
@@ -436,6 +452,7 @@ def telecharger_video_legere_yt(
         derniere_erreur = res.sortie_extrait[-400:]
         err_min = derniere_erreur.lower()
         if "sign in to confirm" in err_min or "use --cookies" in err_min:
+            _invalider_cookies_passif(cookies_args, derniere_erreur)
             raise RuntimeError(
                 f"YouTube authentication required by yt-dlp for {video_id} (current auth: {cookies_label}). "
                 f"Import Netscape cookies into 'yt_cookies.txt' (or configure 'yt_dlp_cookies_file' / "

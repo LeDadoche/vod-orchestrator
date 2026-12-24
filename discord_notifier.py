@@ -34,6 +34,8 @@ COULEUR_LIVE = 0x9146FF     # Purple
 COULEUR_WARN = 0xF39C12     # Orange
 COULEUR_ERR = 0xE74C3C      # Red
 COULEUR_CYAN = 0x22D3EE     # Cyan
+COULEUR_TEST = 0x9B59B6     # Magenta/purple: dedicated to test alerts
+PREFIXE_TEST = "[TEST] "
 
 # Complete catalog of 15 lifecycle events (hot-editable from the Web UI)
 EVENEMENTS_DISCORD_DEFAUT = {
@@ -425,7 +427,13 @@ class DiscordNotifier:
         url_titre=None,
         content_prefix="",
         username_override="",
+        is_test: bool = False,
     ):
+        if is_test:
+            titre = str(titre)
+            if not titre.startswith(PREFIXE_TEST):
+                titre = PREFIXE_TEST + titre
+            couleur = COULEUR_TEST
         urls = self._lire_urls_webhooks()
         url_cible = urls.get(canal) or urls.get("default")
         if not url_cible:
@@ -495,6 +503,7 @@ class DiscordNotifier:
         cooldown_sec=0,
         synchrone=False,
         forcer=False,
+        is_test=False,
     ):
         meta = EVENEMENTS_DISCORD_DEFAUT.get(event_id)
         if not meta:
@@ -523,6 +532,7 @@ class DiscordNotifier:
                 champs=champs,
                 url_titre=url_titre,
                 content_prefix=mention,
+                is_test=is_test,
             )
 
         urls = self._lire_urls_webhooks()
@@ -543,7 +553,7 @@ class DiscordNotifier:
         threading.Thread(target=_tache, name=f"Discord-{event_id}", daemon=True).start()
         return True
 
-    def envoyer_test(self, canal="alertes"):
+    def envoyer_test(self, canal="alertes", is_test: bool = False):
         """Synchronous generic connection test for a channel."""
         return self._poster_embed(
             canal=canal,
@@ -554,9 +564,10 @@ class DiscordNotifier:
                 ("Tested channel", f"#{canal}", True),
                 ("Status", "Operational", True),
             ],
+            is_test=is_test,
         )
 
-    def envoyer_test_evenement(self, event_id, override=None):
+    def envoyer_test_evenement(self, event_id, override=None, is_test: bool = False):
         """Immediately sends a live preview of a customized event (supports unsaved overrides)."""
         meta = EVENEMENTS_DISCORD_DEFAUT.get(event_id)
         if not meta:
@@ -582,6 +593,7 @@ class DiscordNotifier:
                 url_titre=url_titre,
                 content_prefix=mention_txt if (use_mention and mention_txt) else "",
                 username_override=nom_override,
+                is_test=is_test,
             )
         return self._emettre_evenement(
             event_id=event_id,
@@ -589,6 +601,7 @@ class DiscordNotifier:
             url_titre=url_titre,
             synchrone=True,
             forcer=True,
+            is_test=is_test,
         )
 
     # --- Lifecycle event helpers (15 events) ---

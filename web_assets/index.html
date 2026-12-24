@@ -3827,12 +3827,45 @@ function dessinerGraphGrafana(containerId, footId, serie, configs, opts={}) {
   }
 }
 
+async function testerCookiesYtdlp(btnEl) {
+  if (btnEl) { btnEl.disabled = true; btnEl.textContent = t('common.testing'); }
+  try {
+    const r = await api('/api/actions/cookies/test', { method: 'POST', body: '{}' });
+    const res = r.sonde?.resultat || '';
+    const detail = r.detail || r.sonde?.detail || '';
+    const suffix = (res !== 'ok' && detail) ? ` — ${detail}` : '';
+    if (res === 'ok') {
+      toast(t('health.auth_details.cookies_probe_ok'), 'ok');
+    } else if (res === 'invalid' || res === 'expired') {
+      toast(t('health.auth_details.cookies_probe_ko') + suffix, 'err');
+    } else {
+      toast(t('health.auth_details.cookies_probe_unknown') + suffix, 'warn');
+    }
+  } catch (e) {
+    toast(t('health.auth_details.cookies_probe_ko') + (e?.message ? ` — ${e.message}` : ''), 'err');
+  }
+  await rafraichirHealth();
+}
+
 function formaterDetailAuth(it) {
   if (it.id === 'yt_cookies') {
     if (!it.present) return t('health.auth_details.cookies_missing');
     const n = Number(it.nb_cookies || 0);
     if (n === 0) return t('health.auth_details.cookies_zero');
     const days = it.age_jours != null ? Math.round(it.age_jours) : null;
+    const sondeTxt = it.sonde?.resultat === 'ok' ? ` · ${t('health.auth_details.cookies_probe_ok')}`
+      : (it.sonde?.resultat === 'invalid' ? ` · ${t('health.auth_details.cookies_probe_ko')}`
+      : (it.sonde?.resultat === 'unknown' ? ` · ${t('health.auth_details.cookies_probe_unknown')}` : ''));
+    const dRest = it.jours_restants != null ? Math.max(0, Math.round(it.jours_restants)) : null;
+    if (it.cookie_niveau === 'expired') {
+      const k = it.cookie_raison === 'revoked' ? 'cookies_revoked' : (it.cookie_raison === 'no_auth' ? 'cookies_no_auth' : 'cookies_expired');
+      return t(`health.auth_details.${k}`, { count: n }) + sondeTxt;
+    }
+    if (it.cookie_niveau === 'soon') {
+      return (it.cookie_raison === 'expiry'
+        ? t('health.auth_details.cookies_soon_expiry', { count: n, days: dRest })
+        : t('health.auth_details.cookies_soon_age', { count: n, days })) + sondeTxt;
+    }
     if (it.statut === 'err' && days != null) return t('health.auth_details.cookies_renew', { count: n, days });
     if (it.statut === 'warn' && days != null) return t('health.auth_details.cookies_aging', { count: n, days });
     if (days != null) return t('health.auth_details.cookies_ok', { count: n, days });
@@ -3961,7 +3994,7 @@ async function rafraichirHealth() {
             <td><strong>${esc(nomAff)}</strong></td>
             <td><code>${esc(it.fichier)}</code></td>
             <td><span class="badge ${badgeCls(it.statut)}">${esc(badgeLbl(it.statut))}</span></td>
-            <td class="kpi-sub">${esc(formaterDetailAuth(it))}</td>
+            <td class="kpi-sub">${esc(formaterDetailAuth(it))}${it.id === 'yt_cookies' && it.present ? ` <button type="button" class="btn sm" onclick="testerCookiesYtdlp(this)">${esc(t('common.test'))}</button>` : ''}</td>
           </tr>`;
         }).join('');
         const aTbody = aBox.querySelector('.table-wrap table tbody');

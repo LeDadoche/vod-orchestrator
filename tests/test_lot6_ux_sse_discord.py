@@ -186,7 +186,8 @@ def test_discord_custom_config_and_15_events_api(tmp_path, monkeypatch):
         assert appels[0]["payload"]["username"] == "MonBotVOD"
         assert appels[0]["payload"]["content"] == "<@123456789>"
         emb = appels[0]["payload"]["embeds"][0]
-        assert emb["title"] == "FIN LIVE MN3 (2h15m)"
+        assert emb["title"] == "[TEST] FIN LIVE MN3 (2h15m)"
+        assert emb["color"] == discord_notifier.COULEUR_TEST == 0x9B59B6
         assert "8.42 GB" in emb["description"]
 
         # 4. Aperçu live override sans toucher la config sauvegardée
@@ -214,9 +215,29 @@ def test_discord_custom_config_and_15_events_api(tmp_path, monkeypatch):
         assert "111111111111111111" in appels[1]["url"]  # canal uploads
         assert appels[1]["payload"]["username"] == "ApercuLive"
         assert "content" not in appels[1]["payload"]
-        assert appels[1]["payload"]["embeds"][0]["title"] == "LIVE PERSO MN3"
+        assert appels[1]["payload"]["embeds"][0]["title"] == "[TEST] LIVE PERSO MN3"
+        assert appels[1]["payload"]["embeds"][0]["color"] == 0x9B59B6
     finally:
         _arreter_serveur_test(srv, old_env)
+
+
+def test_poster_embed_is_test_prefixe_sans_doublon_et_couleur(monkeypatch, tmp_path):
+    appels = []
+
+    class _R:
+        status_code = 204
+
+    monkeypatch.setattr(discord_notifier.requests, "post", lambda url, json=None, timeout=8: appels.append(json) or _R())
+    monkeypatch.setenv("ORCH_DISCORD_WEBHOOK_URL", "https://discord.com/api/webhooks/111111111111111111/" + "a" * 40)
+    n = discord_notifier.DiscordNotifier(str(tmp_path / "none.json"))
+    n._poster_embed("alertes", "Hello", couleur=discord_notifier.COULEUR_OK, is_test=True)
+    n._poster_embed("alertes", "[TEST] Hello", couleur=discord_notifier.COULEUR_OK, is_test=True)
+    n._poster_embed("alertes", "Hello", couleur=discord_notifier.COULEUR_OK)
+    assert appels[0]["embeds"][0]["title"] == "[TEST] Hello"
+    assert appels[1]["embeds"][0]["title"] == "[TEST] Hello"
+    assert appels[0]["embeds"][0]["color"] == appels[1]["embeds"][0]["color"] == 0x9B59B6
+    assert appels[2]["embeds"][0]["title"] == "Hello"
+    assert appels[2]["embeds"][0]["color"] == discord_notifier.COULEUR_OK
 
 
 def test_tool_updater_filtre_bruit_markdown_et_tests():
