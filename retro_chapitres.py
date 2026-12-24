@@ -38,7 +38,7 @@ from vod_common import (
 )
 from process_runner import executer_commande_streamee
 
-logger = logging.getLogger("RetroChapitres")
+logger = logging.getLogger("OrchestrateurVOD.RetroChapitres")
 
 DIR_SCRIPT = os.path.dirname(os.path.abspath(__file__))
 CHEMINS = resoudre_chemins_runtime(DIR_SCRIPT)
@@ -410,6 +410,10 @@ def telecharger_video_legere_yt(
             "yt-dlp",
             "--no-warnings",
             "--no-part",
+            "--no-quiet",
+            "--progress",
+            "--newline",
+            "--progress-delta", "5",
             "--socket-timeout", "15",
             "--retries", "3",
             "--fragment-retries", "3",
