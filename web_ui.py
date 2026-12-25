@@ -112,6 +112,7 @@ CLES_CONFIG_EDITABLES = {
     "discord_notif_backup": (bool, False),
     "discord_username": (str, "VOD Orchestrator"),
     "discord_mention_alertes": (str, ""),
+    "discord_allow_pytest_notifications": (bool, False),
     "healthchecks_intervalle_sec": (int, 300),
 }
 
@@ -2209,6 +2210,26 @@ def _creer_handler(ctx: WebUIContext):
                     self._envoyer_json({"error": str(e)}, status=HTTPStatus.BAD_REQUEST)
                 return
 
+            if path == "/api/vods/check-now":
+                if ctx.orch is None:
+                    self._envoyer_json(
+                        {"ok": False, "error": "Orchestrator not connected (standalone mode)"},
+                        status=HTTPStatus.SERVICE_UNAVAILABLE,
+                    )
+                    return
+                session_id = str(body.get("session_id") or "").strip()
+                if not session_id:
+                    self._envoyer_json({"ok": False, "error": "Missing session_id."}, status=HTTPStatus.BAD_REQUEST)
+                    return
+                ok, code_http, msg = ctx.orch.forcer_verification_vod(session_id)
+                self._envoyer_json(
+                    {"ok": ok, "message": msg, "session_id": session_id}
+                    if ok
+                    else {"ok": False, "error": msg, "session_id": session_id},
+                    status=HTTPStatus(code_http),
+                )
+                return
+
             if path == "/api/vods/sync-youtube":
                 try:
                     res_sy = ctx.synchroniser_statut_youtube()
@@ -2674,6 +2695,8 @@ def _creer_handler(ctx: WebUIContext):
                     cfg["discord_username"] = str(body["username"] or "VOD Orchestrator").strip()[:80] or "VOD Orchestrator"
                 if "mention_alertes" in body:
                     cfg["discord_mention_alertes"] = str(body["mention_alertes"] or "").strip()[:120]
+                if "allow_pytest_notifications" in body:
+                    cfg["discord_allow_pytest_notifications"] = bool(body["allow_pytest_notifications"])
 
                 evs_in = body.get("evenements")
                 if isinstance(evs_in, dict):

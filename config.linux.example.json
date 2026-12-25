@@ -47,5 +47,6 @@
   "web_ui_port": 8080,
   "yt_dlp_cookies_file": "/etc/orchestrateur-vod/yt_cookies.txt",
   "yt_dlp_cookies_browser": "",
+  "discord_allow_pytest_notifications": false,
   "healthchecks_intervalle_sec": 300
 }

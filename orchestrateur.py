@@ -129,6 +129,7 @@ CONFIG_DEFAUT = {
     "web_ui_activer": True,
     "web_ui_host": "127.0.0.1",
     "web_ui_port": 8080,
+    "discord_allow_pytest_notifications": False,
 }
 
 
@@ -328,6 +329,7 @@ stop_event = threading.Event()
 pause_uploads_event = threading.Event()
 arret_upload_event = _EvenementComposite(stop_event, pause_uploads_event)
 rattrapage_wake_event = threading.Event()
+postlive_wake_event = threading.Event()
 _verrou_instance = None
 process_registry = ProcessRegistry()
 
@@ -525,6 +527,8 @@ def gerer_signal_arret(signum, _frame):
     nom_sig = signal.Signals(signum).name if hasattr(signal, "Signals") else str(signum)
     logger.info(f"Signal {nom_sig} received: shutting down cleanly...")
     stop_event.set()
+    postlive_wake_event.set()
+    rattrapage_wake_event.set()
 
 
 # ==============================================================================
@@ -1515,7 +1519,12 @@ def obtenir_snapshot_statut():
 
         upload_courant = dict(upload_actif) if isinstance(upload_actif, dict) else None
         dls_courants = {k: dict(v) for k, v in telechargements_actifs.items()}
-        attente = [dict(s) for s in en_attente_vod]
+        attente = []
+        for s in en_attente_vod:
+            item = dict(s)
+            item["en_traitement"] = item.get("session_id") in sessions_en_traitement
+            item["verifier_maintenant"] = bool(item.get("verifier_maintenant", False))
+            attente.append(item)
         retries = {k: dict(v) for k, v in failed_retries.items()}
         recents = [dict(u) for u in derniers_uploads[-30:]]
         en_pause = bool(uploads_en_pause)
@@ -1638,6 +1647,66 @@ def demander_rattrapage_immediat():
     logger.info("[Control] Immediate catch-up cycle requested.")
     rattrapage_wake_event.set()
     return True
+
+
+def session_prete_pour_post_live(session, maintenant=None):
+    """Returns True when a pending session is ready for post-live VOD verification."""
+    if maintenant is None:
+        maintenant = time.time()
+    if bool(session.get("verifier_maintenant")):
+        return True
+    if session_bloquee_waiting_room(session, maintenant):
+        return False
+    return (maintenant - float(session["heure_fin"])) >= (HEURES_ATTENTE * 3600)
+
+
+def forcer_verification_vod(session_id):
+    """
+    Marks a pending post-live session for immediate VOD verification and wakes the main loop.
+    Preserves `heure_fin` and `end_ts` so VOD time-window matching remains accurate.
+    Returns (ok: bool, http_status: int, message: str).
+    """
+    sid = str(session_id or "").strip()
+    if not sid:
+        return False, 400, "Missing session_id."
+
+    with lock_state:
+        if sid in sessions_en_traitement:
+            return False, 409, f"VOD verification is already in progress for session {sid}."
+        cible = None
+        for s in en_attente_vod:
+            if s.get("session_id") == sid:
+                cible = s
+                break
+        if cible is None:
+            return False, 404, f"Pending session not found: {sid}."
+        if bool(cible.get("verifier_maintenant")):
+            return False, 409, f"Immediate VOD verification is already queued for session {sid}."
+        cible["verifier_maintenant"] = True
+        cible["prochain_essai_ts"] = 0.0
+        cle = cible.get("cle_unique", sid)
+
+    sauvegarder_etat()
+    postlive_wake_event.set()
+    logger.info(f"[Control] Immediate VOD check requested for {cle} (session {sid}).")
+    return True, 200, f"Immediate VOD check triggered for {cle}."
+
+
+def _attendre_prochain_cycle(delai_sec):
+    """Interruptible wait for the main loop: wakes immediately on stop_event or postlive_wake_event."""
+    if stop_event.is_set():
+        return
+    if postlive_wake_event.is_set():
+        postlive_wake_event.clear()
+        return
+    echeance = time.monotonic() + max(0.0, float(delai_sec))
+    while not stop_event.is_set():
+        restant = echeance - time.monotonic()
+        if restant <= 0:
+            break
+        if postlive_wake_event.wait(timeout=min(0.1, restant)):
+            postlive_wake_event.clear()
+            break
 
 
 def relancer_failed_maintenant(nom_fichier):
@@ -2734,6 +2803,7 @@ def worker_traitement_post_live(session):
     fichier_queue_final = os.path.join(DIR_QUEUE, nom_fichier_queue)
     dossier_iso = os.path.join(DIR_TEMP_DOWNLOADS, f"postlive_{sanitiser_segment_chemin(session_id)}")
     traitement_termine = False
+    verification_anticipee_reportee = False
 
     try:
         logger.info(f"[Post-Live] Checking official VOD for {cle_unique} (session {session_id})...")
@@ -2927,7 +2997,22 @@ def worker_traitement_post_live(session):
                 supprimer_segments_session(tous_fichiers)
                 remplacement_reussi = True
 
-        if not remplacement_reussi and not stop_event.is_set():
+        # Early manual check safeguard: if the normal waiting delay has not expired yet,
+        # do NOT trigger the local recording fallback; keep the session in en_attente_vod.
+        if (
+            not remplacement_reussi
+            and not stop_event.is_set()
+            and bool(session.get("verifier_maintenant"))
+            and (time.time() - heure_fin) < (HEURES_ATTENTE * 3600)
+        ):
+            verification_anticipee_reportee = True
+            logger.info(
+                f"[Post-Live] Early manual check for {cle_unique} (session {session_id}): "
+                f"official VOD not available yet and waiting delay ({HEURES_ATTENTE:g}h) has not expired. "
+                f"Keeping session in waiting room until its normal deadline (no fallback remux)."
+            )
+
+        if not remplacement_reussi and not verification_anticipee_reportee and not stop_event.is_set():
             logger.info(f"[Post-Live] VOD unavailable or download failed for {cle_unique}. Remuxing local backup...")
             remux_reussi = False
             segments_presents = [p for p in segments if os.path.exists(p)]
@@ -3021,7 +3106,7 @@ def worker_traitement_post_live(session):
                     f"IDs {ids_a_archiver} not added to history to allow catch-up."
                 )
 
-        if not stop_event.is_set():
+        if not stop_event.is_set() and not verification_anticipee_reportee:
             traitement_termine = True
 
     except Exception as e:
@@ -3029,7 +3114,11 @@ def worker_traitement_post_live(session):
     finally:
         shutil.rmtree(dossier_iso, ignore_errors=True)
         with lock_state:
-            if traitement_termine or not os.path.exists(fichier_local):
+            if verification_anticipee_reportee:
+                for s in en_attente_vod:
+                    if s["session_id"] == session_id:
+                        s["verifier_maintenant"] = False
+            elif traitement_termine or not os.path.exists(fichier_local):
                 en_attente_vod[:] = [s for s in en_attente_vod if s["session_id"] != session_id]
             else:
                 # Reschedule session in 15 min (max 3 attempts) instead of losing the local backup file
@@ -4590,9 +4679,8 @@ def boucle_principale():
                 with lock_state:
                     pretes = [
                         dict(s) for s in en_attente_vod
-                        if (maintenant - float(s["heure_fin"])) >= (HEURES_ATTENTE * 3600)
+                        if session_prete_pour_post_live(s, maintenant)
                         and s["session_id"] not in sessions_en_traitement
-                        and not session_bloquee_waiting_room(s, maintenant)
                     ]
                     for session in pretes:
                         sessions_en_traitement.add(session["session_id"])
@@ -4630,9 +4718,10 @@ def boucle_principale():
                 logger.info(f"[STATUS] Active recordings: {', '.join(cles_actives)}")
 
             logger.debug(f"--- End of cycle. Waiting {INTERVALLE_SURVEILLANCE_SEC // 60} minutes... ---")
-            stop_event.wait(timeout=INTERVALLE_SURVEILLANCE_SEC)
+            _attendre_prochain_cycle(INTERVALLE_SURVEILLANCE_SEC)
     finally:
         stop_event.set()
+        postlive_wake_event.set()
         rattrapage_wake_event.set()
         system_health.arreter()
         healthcheck_pinger.arreter()

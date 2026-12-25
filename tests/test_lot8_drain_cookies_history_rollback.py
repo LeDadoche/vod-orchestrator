@@ -91,6 +91,8 @@ def test_mode_drain_bloque_nouveau_live_et_notifie_quand_libre(tmp_path):
 
     orch.FICHIER_CONFIG = str(cfg_path)
     orch.FICHIER_SECRETS = str(tmp_path / "secrets.json")
+    orch.discord_notifier.chemin_secrets = orch.FICHIER_SECRETS
+    orch.healthcheck_pinger.chemin_secrets = orch.FICHIER_SECRETS
     orch.FICHIER_STREAMERS = str(streamers_path)
     orch.FICHIER_HISTORIQUE = str(tmp_path / "historique_vods.json")
     orch.FICHIER_VODS_IGNOREES = str(tmp_path / "vods_ignorees.json")

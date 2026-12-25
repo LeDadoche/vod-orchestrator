@@ -50,5 +50,6 @@
   "discord_notifications_activer": true,
   "discord_username": "VOD Orchestrator",
   "discord_mention_alertes": "",
+  "discord_allow_pytest_notifications": false,
   "healthchecks_intervalle_sec": 300
 }

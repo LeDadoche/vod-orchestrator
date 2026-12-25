@@ -36,6 +36,21 @@ COULEUR_ERR = 0xE74C3C      # Red
 COULEUR_CYAN = 0x22D3EE     # Cyan
 COULEUR_TEST = 0x9B59B6     # Magenta/purple: dedicated to test alerts
 PREFIXE_TEST = "[TEST] "
+PREFIXE_PYTEST = "[PYTEST] "
+_ENV_TRUE_VALUES = frozenset({"1", "true", "yes", "on"})
+
+
+def est_execution_pytest():
+    """Returns True when running inside a pytest session."""
+    return bool(os.environ.get("PYTEST_CURRENT_TEST"))
+
+
+def _env_autorise_pytest_discord():
+    """Strictly parses ORCH_DISCORD_ALLOW_PYTEST (1/true/yes/on -> True; other non-empty -> False; unset -> None)."""
+    raw = os.environ.get("ORCH_DISCORD_ALLOW_PYTEST")
+    if raw is None or not str(raw).strip():
+        return None
+    return str(raw).strip().lower() in _ENV_TRUE_VALUES
 
 # Complete catalog of 15 lifecycle events (hot-editable from the Web UI)
 EVENEMENTS_DISCORD_DEFAUT = {
@@ -260,6 +275,7 @@ class DiscordNotifier:
         self.actif = True
         self.username = "VOD Orchestrator"
         self.mention_alertes = ""
+        self.allow_pytest_notifications = False
         self._events_cfg = self._construire_events_defaut()
 
         # Backward-compatible legacy flags
@@ -288,6 +304,7 @@ class DiscordNotifier:
         self.actif = bool(cfg.get("discord_notifications_activer", True))
         self.username = str(cfg.get("discord_username") or "VOD Orchestrator").strip()[:80] or "VOD Orchestrator"
         self.mention_alertes = str(cfg.get("discord_mention_alertes") or "").strip()[:120]
+        self.allow_pytest_notifications = bool(cfg.get("discord_allow_pytest_notifications", False))
 
         # Backward compatibility with legacy global toggles
         self.notif_live = bool(cfg.get("discord_notif_live_demarre", True))
@@ -354,8 +371,16 @@ class DiscordNotifier:
             "actif": self.actif,
             "username": self.username,
             "mention_alertes": self.mention_alertes,
+            "allow_pytest_notifications": bool(self.allow_pytest_notifications),
             "evenements": liste,
         }
+
+    def pytest_notifications_autorisees(self):
+        """Returns True if Discord delivery is explicitly allowed under pytest."""
+        env_override = _env_autorise_pytest_discord()
+        if env_override is not None:
+            return env_override
+        return bool(self.allow_pytest_notifications)
 
     def _lire_urls_webhooks(self):
         """Dynamically reads webhook URLs from environment variables and secrets.json."""
@@ -404,6 +429,7 @@ class DiscordNotifier:
             "canal_alertes": bool(urls["alertes"]),
             "username": self.username,
             "mention_alertes": self.mention_alertes,
+            "allow_pytest_notifications": bool(self.allow_pytest_notifications),
         }
 
     def _verifier_cooldown(self, dedupe_key, cooldown_sec):
@@ -429,11 +455,22 @@ class DiscordNotifier:
         username_override="",
         is_test: bool = False,
     ):
+        en_pytest = est_execution_pytest()
+        if en_pytest and not self.pytest_notifications_autorisees():
+            logger.info(
+                "[Discord] Notification blocked during pytest execution "
+                "(enable discord_allow_pytest_notifications or ORCH_DISCORD_ALLOW_PYTEST=1 to allow with [PYTEST] prefix)."
+            )
+            return False, "Discord notifications are blocked during pytest execution."
+
+        titre = str(titre)
         if is_test:
-            titre = str(titre)
-            if not titre.startswith(PREFIXE_TEST):
+            if not titre.startswith(PREFIXE_TEST) and not titre.startswith(f"{PREFIXE_PYTEST}{PREFIXE_TEST}"):
                 titre = PREFIXE_TEST + titre
             couleur = COULEUR_TEST
+        if en_pytest:
+            if not titre.startswith(PREFIXE_PYTEST):
+                titre = PREFIXE_PYTEST + titre
         urls = self._lire_urls_webhooks()
         url_cible = urls.get(canal) or urls.get("default")
         if not url_cible:
@@ -514,6 +551,13 @@ class DiscordNotifier:
 
         if not forcer and not (self.actif and ev_cfg.get("actif", False)):
             return (False, "Event disabled") if synchrone else False
+
+        if est_execution_pytest() and not self.pytest_notifications_autorisees():
+            logger.info(
+                f"[Discord] Event '{event_id}' blocked during pytest execution "
+                "(enable discord_allow_pytest_notifications or ORCH_DISCORD_ALLOW_PYTEST=1 to allow with [PYTEST] prefix)."
+            )
+            return (False, "Discord notifications are blocked during pytest execution.") if synchrone else False
 
         if not forcer and not self._verifier_cooldown(dedupe_key, cooldown_sec):
             return (False, "Anti-spam cooldown active") if synchrone else False

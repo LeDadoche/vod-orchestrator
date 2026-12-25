@@ -108,6 +108,7 @@ def test_discord_custom_config_and_15_events_api(tmp_path, monkeypatch):
         appels.append({"url": url, "payload": json})
         return _FakeResp()
 
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
     monkeypatch.setattr(discord_notifier.requests, "post", _fake_post)
 
     srv, port, cfg_dir, old_env = _creer_serveur_test(tmp_path, auth_token="")
@@ -227,6 +228,7 @@ def test_poster_embed_is_test_prefixe_sans_doublon_et_couleur(monkeypatch, tmp_p
     class _R:
         status_code = 204
 
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
     monkeypatch.setattr(discord_notifier.requests, "post", lambda url, json=None, timeout=8: appels.append(json) or _R())
     monkeypatch.setenv("ORCH_DISCORD_WEBHOOK_URL", "https://discord.com/api/webhooks/111111111111111111/" + "a" * 40)
     n = discord_notifier.DiscordNotifier(str(tmp_path / "none.json"))

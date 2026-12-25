@@ -1807,8 +1807,15 @@ function rendreDashboard(s) {
   // Post-Live waiting room & Failed retries
   const att = s.en_attente_vod || [];
   document.getElementById('box-postlive').innerHTML = att.length
-    ? `<strong>${esc(t('dashboard.postlive_waiting_header', { count: att.length }))}</strong><ul style="margin:8px 0 0 16px;padding:0;">` +
-      att.map(x => `<li>${esc(x.cle_unique)} (${esc(x.prefixe_date)})</li>`).join('') + '</ul>'
+    ? `<strong>${esc(t('dashboard.postlive_waiting_header', { count: att.length }))}</strong><ul style="margin:8px 0 0 0;padding:0;list-style:none;">` +
+      att.map(x => {
+        const busy = Boolean(x.en_traitement || x.verifier_maintenant);
+        const sid = x.session_id || '';
+        return `<li style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid var(--border);">
+          <span>${esc(x.cle_unique)} <span class="kpi-sub">(${esc(x.prefixe_date)})</span>${busy ? ` <span class="badge unlisted">${esc(t('dashboard.postlive_checking'))}</span>` : ''}</span>
+          ${sid ? `<button type="button" class="btn sm" data-session-id="${esc(sid)}" onclick="verifierVodMaintenant(this.dataset.sessionId, this)" ${busy ? 'disabled' : ''}>${esc(busy ? t('dashboard.postlive_checking') : t('actions.check_vod_now'))}</button>` : ''}
+        </li>`;
+      }).join('') + '</ul>'
     : `<div class="empty">${esc(t('dashboard.empty_postlive'))}</div>`;
 
   const fails = s.failed_retries || {};
@@ -1986,6 +1993,13 @@ async function relancerFailed(fn, btnEl) {
   return withButtonFeedback(btnEl, async () => {
     const r = await api('/api/actions/retry-failed', { method: 'POST', body: JSON.stringify({ fichier: fn }) });
     toast(r.message);
+    rafraichirStatut();
+  });
+}
+async function verifierVodMaintenant(sessionId, btnEl) {
+  return withButtonFeedback(btnEl, async () => {
+    const r = await api('/api/vods/check-now', { method: 'POST', body: JSON.stringify({ session_id: sessionId }) });
+    toast(r.message || t('toasts.vod_check_triggered'));
     rafraichirStatut();
   });
 }
@@ -3521,6 +3535,11 @@ function rendreEditeurDiscord(data) {
     <label><span class="lbl-row">${esc(t('discord.mention_label'))} ${tipHtml(t('discord.mention_tip'))}</span>
       <input id="disc-mention" type="text" value="${esc(data.mention_alertes || '')}" placeholder="${esc(t('discord.mention_placeholder'))}">
     </label>
+    <label class="check-row" style="grid-column:1 / -1; min-height:30px; font-size:12px;">
+      <input id="disc-allow-pytest" type="checkbox" ${data.allow_pytest_notifications ? 'checked' : ''}>
+      <span>${esc(t('discord.allow_pytest_label'))}</span>
+      ${tipHtml(t('discord.allow_pytest_tip'))}
+    </label>
   </div>`;
 
   const groupesHtml = groupes.map(g => {
@@ -3617,6 +3636,7 @@ function collecterPayloadDiscord() {
     actif: Boolean(document.getElementById('disc-actif')?.checked),
     username: (document.getElementById('disc-username')?.value || 'VOD Orchestrator').trim(),
     mention_alertes: (document.getElementById('disc-mention')?.value || '').trim(),
+    allow_pytest_notifications: Boolean(document.getElementById('disc-allow-pytest')?.checked),
     evenements,
   };
 }

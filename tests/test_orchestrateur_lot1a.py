@@ -58,6 +58,9 @@ def orch_isole(tmp_path):
         import orchestrateur as orch
 
     # Redirige tous les chemins runtime vers tmp_path
+    orch.FICHIER_SECRETS = str(tmp_path / "secrets.json")
+    orch.discord_notifier.chemin_secrets = orch.FICHIER_SECRETS
+    orch.healthcheck_pinger.chemin_secrets = orch.FICHIER_SECRETS
     orch.FICHIER_HISTORIQUE = str(tmp_path / "historique_vods.json")
     orch.FICHIER_STATE = str(tmp_path / "state.json")
     orch.FICHIER_QUOTA = str(tmp_path / "quota_usage.json")

@@ -31,6 +31,7 @@ def test_discord_notifier_validation_canaux_et_antispam(tmp_path):
         encoding="utf-8",
     )
     dn = DiscordNotifier(str(sec))
+    dn.configurer_options({"discord_allow_pytest_notifications": True})
     st = dn.statut_configuration()
     assert st["configure"] is True
     assert st["canal_alertes"] is True
@@ -55,10 +56,11 @@ def test_discord_notifier_validation_canaux_et_antispam(tmp_path):
         assert dn.notifier_live_demarre("MN3", "chzzk", "streamlink") is False
 
 
-def test_webui_discord_test_endpoint(env_webui):
+def test_webui_discord_test_endpoint(env_webui, monkeypatch):
     url = env_webui["url"]
     orch = env_webui["orch"]
     tmp_path = env_webui["tmp_path"]
+    monkeypatch.setenv("ORCH_DISCORD_ALLOW_PYTEST", "1")
 
     # Non configuré -> 400
     code0, _, _ = _http_req(url, "/api/actions/discord-test", method="POST", payload={"canal": "alertes"})
