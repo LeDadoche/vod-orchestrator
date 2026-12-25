@@ -397,88 +397,106 @@ def telecharger_video_legere_yt(
         ),
     ]
 
-    derniere_erreur = ""
-    for num_essai, (nom_strat, extra_args) in enumerate(strategies, start=1):
-        # Clean leftover files from previous attempt
-        for ancien in os.listdir(dossier_temp):
-            if ancien.startswith(video_id):
-                try:
-                    os.remove(os.path.join(dossier_temp, ancien))
-                except OSError:
-                    pass
+    tmp_cookies = None
+    ytdlp_cookies_args = list(cookies_args)
+    try:
+        if "--cookies" in ytdlp_cookies_args:
+            idx_ck = ytdlp_cookies_args.index("--cookies")
+            if idx_ck + 1 < len(ytdlp_cookies_args):
+                chemin_original = ytdlp_cookies_args[idx_ck + 1]
+                fd, tmp_cookies = tempfile.mkstemp(prefix="yt_cookies_retro_", suffix=".txt")
+                os.close(fd)
+                shutil.copyfile(chemin_original, tmp_cookies)
+                ytdlp_cookies_args[idx_ck + 1] = tmp_cookies
 
-        cmd = [
-            "yt-dlp",
-            "--no-warnings",
-            "--no-part",
-            "--no-quiet",
-            "--progress",
-            "--newline",
-            "--progress-delta", "5",
-            "--socket-timeout", "15",
-            "--retries", "3",
-            "--fragment-retries", "3",
-            *cookies_args,
-            "--print", "after_move:%(format_id)s|%(ext)s|%(vcodec)s|%(width)sx%(height)s|%(fps)s",
-            *extra_args,
-            "-o", sortie_tpl,
-            "--",
-            url,
-        ]
-        t0 = time.time()
-        logger.info(
-            f"[Light DL] Attempt {num_essai}/{len(strategies)} ({nom_strat}, {q}p video-only, auth={cookies_label}) "
-            f"for {video_id}..."
-        )
-        def _on_line_ytdlp(ligne):
-            if on_progress is None:
-                return
-            prog = parser_progression_ytdlp_detaillee(ligne)
-            if prog:
-                on_progress(prog)
+        derniere_erreur = ""
+        for num_essai, (nom_strat, extra_args) in enumerate(strategies, start=1):
+            # Clean leftover files from previous attempt
+            for ancien in os.listdir(dossier_temp):
+                if ancien.startswith(video_id):
+                    try:
+                        os.remove(os.path.join(dossier_temp, ancien))
+                    except OSError:
+                        pass
 
-        res = executer_commande_streamee(
-            cmd,
-            on_line=_on_line_ytdlp if on_progress else None,
-            timeout_global=1800,
-            timeout_inactivite=120,
-            label=f"yt-dlp-retro-{video_id}",
-        )
-        if res.returncode == 0:
-            fichiers = [
-                os.path.join(dossier_temp, f)
-                for f in os.listdir(dossier_temp)
-                if f.startswith(video_id) and not f.endswith(".part")
+            cmd = [
+                "yt-dlp",
+                "--no-warnings",
+                "--no-part",
+                "--no-quiet",
+                "--progress",
+                "--newline",
+                "--progress-delta", "5",
+                "--socket-timeout", "15",
+                "--retries", "3",
+                "--fragment-retries", "3",
+                *ytdlp_cookies_args,
+                "--print", "after_move:%(format_id)s|%(ext)s|%(vcodec)s|%(width)sx%(height)s|%(fps)s",
+                *extra_args,
+                "-o", sortie_tpl,
+                "--",
+                url,
             ]
-            if fichiers:
-                chemin = max(fichiers, key=os.path.getsize)
-                duree_dl = max(0.1, time.time() - t0)
-                taille_mo = os.path.getsize(chemin) / (1024 * 1024)
-                debit_mbps = (taille_mo * 8.0) / duree_dl
-                fmt_info = next((l for l in reversed(res.lignes) if l.count("|") == 4), "?")
-                logger.info(
-                    f"[Light DL] Completed in {duree_dl:.1f}s: {taille_mo:.1f} MB (~{debit_mbps:.1f} Mbps) "
-                    f"| format={fmt_info}"
+            t0 = time.time()
+            logger.info(
+                f"[Light DL] Attempt {num_essai}/{len(strategies)} ({nom_strat}, {q}p video-only, auth={cookies_label}) "
+                f"for {video_id}..."
+            )
+            def _on_line_ytdlp(ligne):
+                if on_progress is None:
+                    return
+                prog = parser_progression_ytdlp_detaillee(ligne)
+                if prog:
+                    on_progress(prog)
+
+            res = executer_commande_streamee(
+                cmd,
+                on_line=_on_line_ytdlp if on_progress else None,
+                timeout_global=1800,
+                timeout_inactivite=120,
+                label=f"yt-dlp-retro-{video_id}",
+            )
+            if res.returncode == 0:
+                fichiers = [
+                    os.path.join(dossier_temp, f)
+                    for f in os.listdir(dossier_temp)
+                    if f.startswith(video_id) and not f.endswith(".part")
+                ]
+                if fichiers:
+                    chemin = max(fichiers, key=os.path.getsize)
+                    duree_dl = max(0.1, time.time() - t0)
+                    taille_mo = os.path.getsize(chemin) / (1024 * 1024)
+                    debit_mbps = (taille_mo * 8.0) / duree_dl
+                    fmt_info = next((l for l in reversed(res.lignes) if l.count("|") == 4), "?")
+                    logger.info(
+                        f"[Light DL] Completed in {duree_dl:.1f}s: {taille_mo:.1f} MB (~{debit_mbps:.1f} Mbps) "
+                        f"| format={fmt_info}"
+                    )
+                    return chemin
+
+            derniere_erreur = res.sortie_extrait[-400:]
+            err_min = derniere_erreur.lower()
+            if "sign in to confirm" in err_min or "use --cookies" in err_min:
+                _invalider_cookies_passif(cookies_args, derniere_erreur)
+                raise RuntimeError(
+                    f"YouTube authentication required by yt-dlp for {video_id} (current auth: {cookies_label}). "
+                    f"Import Netscape cookies into 'yt_cookies.txt' (or configure 'yt_dlp_cookies_file' / "
+                    f"'yt_dlp_cookies_browser' in Configuration). Details: {derniere_erreur}"
                 )
-                return chemin
+            if num_essai < len(strategies):
+                logger.warning(
+                    f"[Light DL] Attempt {num_essai}/{len(strategies)} failed for {video_id} "
+                    f"(timeout/CDN), retrying with fallback strategy..."
+                )
+                time.sleep(2.0)
 
-        derniere_erreur = res.sortie_extrait[-400:]
-        err_min = derniere_erreur.lower()
-        if "sign in to confirm" in err_min or "use --cookies" in err_min:
-            _invalider_cookies_passif(cookies_args, derniere_erreur)
-            raise RuntimeError(
-                f"YouTube authentication required by yt-dlp for {video_id} (current auth: {cookies_label}). "
-                f"Import Netscape cookies into 'yt_cookies.txt' (or configure 'yt_dlp_cookies_file' / "
-                f"'yt_dlp_cookies_browser' in Configuration). Details: {derniere_erreur}"
-            )
-        if num_essai < len(strategies):
-            logger.warning(
-                f"[Light DL] Attempt {num_essai}/{len(strategies)} failed for {video_id} "
-                f"(timeout/CDN), retrying with fallback strategy..."
-            )
-            time.sleep(2.0)
-
-    raise RuntimeError(f"yt-dlp failed for {video_id} after {len(strategies)} attempts: {derniere_erreur}")
+        raise RuntimeError(f"yt-dlp failed for {video_id} after {len(strategies)} attempts: {derniere_erreur}")
+    finally:
+        if tmp_cookies:
+            try:
+                os.unlink(tmp_cookies)
+            except OSError:
+                pass
 
 
 # ==============================================================================

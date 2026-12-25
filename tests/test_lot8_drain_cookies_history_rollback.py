@@ -446,3 +446,80 @@ def test_cookie_health_sonde_preserve_mtime_et_copie_nettoyee(tmp_path):
     assert not os.path.exists(vues["path"])
     assert int(os.path.getmtime(p)) == ancien_mtime
     assert "touched by yt-dlp" not in p.read_text(encoding="utf-8")
+
+
+def test_retro_chapitres_cookies_copie_temp_nettoyage_et_invalidation_originale(tmp_path):
+    from unittest.mock import patch
+    import retro_chapitres
+    from process_runner import ResultatCommande
+
+    now = _time.time()
+    p = tmp_path / "yt_cookies.txt"
+    _ecrire_cookies(p, [f".youtube.com\tTRUE\t/\tTRUE\t{int(now + 90 * 86400)}\tSAPISID\tx"])
+    contenu_orig = p.read_text(encoding="utf-8")
+    ancien_mtime = int(now - 5 * 86400)
+    os.utime(p, (ancien_mtime, ancien_mtime))
+
+    # 1. Succès : yt-dlp reçoit une copie temporaire distincte, la réécrit, l'original reste intact et la copie est supprimée
+    dl_dir_ok = tmp_path / "dl_ok"
+    dl_dir_ok.mkdir()
+    vues_ok = {}
+
+    def fake_exec_ok(cmd, **kwargs):
+        ck_path = cmd[cmd.index("--cookies") + 1]
+        vues_ok["path"] = ck_path
+        vues_ok["exists_during"] = os.path.isfile(ck_path)
+        vues_ok["content_during"] = open(ck_path, "r", encoding="utf-8").read()
+        with open(ck_path, "a", encoding="utf-8") as f:
+            f.write("# rewritten by yt-dlp\n")
+        (dl_dir_ok / "abc12345678.mp4").write_bytes(b"fakevideo")
+        return ResultatCommande(returncode=0, lignes=["136|mp4|avc1|1280x720|30"], sortie_extrait="", duree_sec=0.2)
+
+    with patch("retro_chapitres.executer_commande_streamee", side_effect=fake_exec_ok):
+        chemin_vid = retro_chapitres.telecharger_video_legere_yt(
+            "abc12345678",
+            str(dl_dir_ok),
+            cookies_file=str(p),
+            chemin_config=str(tmp_path / "inexistant.json"),
+        )
+
+    assert chemin_vid.endswith("abc12345678.mp4")
+    assert vues_ok["path"] != str(p)
+    assert vues_ok["exists_during"] is True
+    assert vues_ok["content_during"] == contenu_orig
+    assert not os.path.exists(vues_ok["path"])
+    assert p.read_text(encoding="utf-8") == contenu_orig
+    assert int(os.path.getmtime(p)) == ancien_mtime
+
+    # 2. Erreur bot-check : la copie temporaire est nettoyée, l'original est intact,
+    #    et _invalider_cookies_passif reçoit bien le chemin ORIGINAL
+    dl_dir_err = tmp_path / "dl_err"
+    dl_dir_err.mkdir()
+    vues_err = {}
+    err_txt = "ERROR: [youtube] abc12345678: Sign in to confirm you're not a bot. Use --cookies"
+
+    def fake_exec_err(cmd, **kwargs):
+        ck_path = cmd[cmd.index("--cookies") + 1]
+        vues_err["path"] = ck_path
+        vues_err["exists_during"] = os.path.isfile(ck_path)
+        with open(ck_path, "a", encoding="utf-8") as f:
+            f.write("# rewritten on error\n")
+        return ResultatCommande(returncode=1, lignes=[err_txt], sortie_extrait=err_txt, duree_sec=0.2)
+
+    with patch("retro_chapitres.executer_commande_streamee", side_effect=fake_exec_err), \
+         patch("retro_chapitres._invalider_cookies_passif") as m_inval:
+        with pytest.raises(RuntimeError):
+            retro_chapitres.telecharger_video_legere_yt(
+                "abc12345678",
+                str(dl_dir_err),
+                cookies_file=str(p),
+                chemin_config=str(tmp_path / "inexistant.json"),
+            )
+
+    assert vues_err["path"] != str(p)
+    assert vues_err["exists_during"] is True
+    assert not os.path.exists(vues_err["path"])
+    assert p.read_text(encoding="utf-8") == contenu_orig
+    assert int(os.path.getmtime(p)) == ancien_mtime
+    assert m_inval.call_count == 1
+    assert m_inval.call_args[0][0] == ["--cookies", str(p)]
