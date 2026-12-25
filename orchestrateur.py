@@ -800,6 +800,11 @@ def enregistrer_entree_vod_catalog(
     plateforme="",
     vod_ids=None,
     broadcast_id="",
+    live_id="",
+    stream_id="",
+    start_ts=0.0,
+    end_ts=0.0,
+    duration=0.0,
     titre_original="",
     url_originale="",
     prefixe_date="",
@@ -833,13 +838,27 @@ def enregistrer_entree_vod_catalog(
             if s not in prev_ids:
                 prev_ids.append(s)
 
+        bid_val = str(broadcast_id or prev.get("broadcast_id") or "").strip()
+        lid_val = str(live_id or stream_id or bid_val or prev.get("live_id") or prev.get("stream_id") or "").strip()
+        sid_val = str(stream_id or lid_val or prev.get("stream_id") or "").strip()
+        st_utc = normaliser_timestamp_utc(start_ts) if start_ts else normaliser_timestamp_utc(prev.get("start_ts"))
+        et_utc = normaliser_timestamp_utc(end_ts) if end_ts else normaliser_timestamp_utc(prev.get("end_ts"))
+        dur_val = float(duration or prev.get("duration") or 0.0)
+        if dur_val <= 0.0 and st_utc > 0.0 and et_utc > st_utc:
+            dur_val = round(et_utc - st_utc, 1)
+
         entree = {
             "fichier": nom_f,
             "cle_unique": cle_unique or prev.get("cle_unique") or cle_f,
             "streamer_nom": streamer_nom or prev.get("streamer_nom") or nom_f_s,
             "plateforme": plateforme or prev.get("plateforme") or ptf_f,
             "vod_ids": prev_ids,
-            "broadcast_id": str(broadcast_id or prev.get("broadcast_id") or "").strip(),
+            "broadcast_id": bid_val,
+            "live_id": lid_val,
+            "stream_id": sid_val,
+            "start_ts": st_utc,
+            "end_ts": et_utc,
+            "duration": dur_val,
             "titre_original": str(titre_original or prev.get("titre_original") or "")[:240],
             "url_originale": str(url_originale or prev.get("url_originale") or ""),
             "prefixe_date": str(prefixe_date or prev.get("prefixe_date") or pref_f),
@@ -852,6 +871,8 @@ def enregistrer_entree_vod_catalog(
             "chapitres_nb": int(prev.get("chapitres_nb") or 0),
             "visibilite": str(prev.get("visibilite") or ""),
             "taille_mo": float(taille_mo or prev.get("taille_mo") or 0.0),
+            "youtube_deleted": bool(prev.get("youtube_deleted", False)),
+            "youtube_deleted_at": str(prev.get("youtube_deleted_at") or ""),
             "date_ajout": prev.get("date_ajout") or datetime.now().isoformat(timespec="seconds"),
             "date_upload": prev.get("date_upload") or "",
         }
@@ -909,6 +930,11 @@ def marquer_upload_vod_catalog(
             "plateforme": plateforme or prev.get("plateforme") or ptf_f,
             "vod_ids": list(prev.get("vod_ids") or []),
             "broadcast_id": str(prev.get("broadcast_id") or ""),
+            "live_id": str(prev.get("live_id") or prev.get("stream_id") or prev.get("broadcast_id") or ""),
+            "stream_id": str(prev.get("stream_id") or prev.get("live_id") or prev.get("broadcast_id") or ""),
+            "start_ts": normaliser_timestamp_utc(prev.get("start_ts")),
+            "end_ts": normaliser_timestamp_utc(prev.get("end_ts")),
+            "duration": float(prev.get("duration") or 0.0),
             "titre_original": str(prev.get("titre_original") or ""),
             "url_originale": str(prev.get("url_originale") or ""),
             "prefixe_date": str(prev.get("prefixe_date") or pref_f),
@@ -921,6 +947,8 @@ def marquer_upload_vod_catalog(
             "chapitres_nb": int(chapitres_nb if chapitres_nb is not None else (prev.get("chapitres_nb") or 0)),
             "visibilite": str(visibilite or prev.get("visibilite") or ""),
             "taille_mo": float(taille_mo or prev.get("taille_mo") or 0.0),
+            "youtube_deleted": False if statut_upload == "uploade" else bool(prev.get("youtube_deleted", False)),
+            "youtube_deleted_at": "" if statut_upload == "uploade" else str(prev.get("youtube_deleted_at") or ""),
             "date_ajout": prev.get("date_ajout") or datetime.now().isoformat(timespec="seconds"),
             "date_upload": datetime.now().isoformat(timespec="seconds") if statut_upload == "uploade" else str(prev.get("date_upload") or ""),
         }
@@ -1018,10 +1046,16 @@ def lister_vod_catalog_enrichi():
             if u.get("url_youtube") and not fusion[fn].get("url_youtube"):
                 fusion[fn]["video_id"] = u.get("video_id", "")
                 fusion[fn]["url_youtube"] = u.get("url_youtube", "")
-                fusion[fn]["statut_upload"] = "uploade"
+                if not fusion[fn].get("youtube_deleted"):
+                    fusion[fn]["statut_upload"] = "uploade"
                 fusion[fn]["chapitres_nb"] = int(u.get("chapitres_nb") or fusion[fn].get("chapitres_nb") or 0)
+            if u.get("youtube_deleted") and not fusion[fn].get("youtube_deleted"):
+                fusion[fn]["youtube_deleted"] = True
+                fusion[fn]["youtube_deleted_at"] = str(u.get("youtube_deleted_at") or fusion[fn].get("youtube_deleted_at") or "")
+                fusion[fn]["statut_upload"] = "supprimee_youtube"
             continue
         pref, ptf, nom, cle_f = _extraire_meta_depuis_nom_fichier(fn)
+        est_suppr = bool(u.get("youtube_deleted", False))
         fusion[fn] = {
             "fichier": fn,
             "cle_unique": u.get("cle_unique") or cle_f,
@@ -1034,13 +1068,15 @@ def lister_vod_catalog_enrichi():
             "prefixe_date": pref,
             "type_capture": u.get("type_capture", ""),
             "source_dl": u.get("source_dl", ""),
-            "statut_upload": "uploade",
+            "statut_upload": "supprimee_youtube" if est_suppr else "uploade",
             "video_id": u.get("video_id", ""),
             "url_youtube": u.get("url_youtube", ""),
             "titre_youtube": u.get("titre", ""),
             "chapitres_nb": int(u.get("chapitres_nb") or 0),
             "visibilite": u.get("visibilite", ""),
             "taille_mo": float(u.get("taille_mo") or 0.0),
+            "youtube_deleted": est_suppr,
+            "youtube_deleted_at": str(u.get("youtube_deleted_at") or ""),
             "date_ajout": u.get("date", ""),
             "date_upload": u.get("date", ""),
         }
@@ -1051,6 +1087,318 @@ def lister_vod_catalog_enrichi():
         reverse=True,
     )
     return liste
+
+
+def supprimer_entree_catalog_upload(fichier="", video_id=""):
+    """
+    Retire proprement et atomiquement (+ .bak) une entrée de `vod_catalog.json`
+    et de `derniers_uploads` (en mémoire + `state.json`), sans altérer `historique_vods.json`.
+    """
+    global _cache_vod_catalog
+    nom_f = os.path.basename(str(fichier or "").strip())
+    vid = str(video_id or "").strip()
+    if not nom_f and not vid:
+        raise ValueError("Missing filename or YouTube video_id.")
+
+    suppr_catalog = 0
+    with lock_vod_catalog:
+        try:
+            data, _ = lire_json_avec_secours(FICHIER_VOD_CATALOG, autoriser_backup=True, type_attendu=dict)
+            courant = dict(data) if isinstance(data, dict) else dict(_cache_vod_catalog)
+        except LectureJsonErreur as e:
+            raise RuntimeError(f"vod_catalog.json unreadable, removal aborted: {e}") from e
+
+        cles_a_retirer = []
+        for k, entree in courant.items():
+            if nom_f and k == nom_f:
+                cles_a_retirer.append(k)
+            elif vid and isinstance(entree, dict) and str(entree.get("video_id") or "").strip() == vid:
+                cles_a_retirer.append(k)
+        for k in cles_a_retirer:
+            courant.pop(k, None)
+        suppr_catalog = len(cles_a_retirer)
+        if suppr_catalog > 0:
+            ecrire_json_atomique(FICHIER_VOD_CATALOG, courant, garder_backup=True)
+            _cache_vod_catalog = dict(courant)
+
+    suppr_recents = 0
+    with lock_state:
+        avant = len(derniers_uploads)
+        derniers_uploads[:] = [
+            u for u in derniers_uploads
+            if not (
+                (nom_f and os.path.basename(str(u.get("fichier") or "")) == nom_f)
+                or (vid and str(u.get("video_id") or "").strip() == vid)
+            )
+        ]
+        suppr_recents = avant - len(derniers_uploads)
+    if suppr_recents > 0:
+        sauvegarder_etat()
+
+    trouve = (suppr_catalog + suppr_recents) > 0
+    if trouve:
+        logger.info(
+            f"[VOD Catalog] Entry removed manually (fichier={nom_f or '-'}, video_id={vid or '-'}): "
+            f"catalog={suppr_catalog}, recent_uploads={suppr_recents}."
+        )
+    return {
+        "ok": True,
+        "trouve": trouve,
+        "removed_catalog": suppr_catalog,
+        "removed_recent": suppr_recents,
+        "fichier": nom_f,
+        "video_id": vid,
+    }
+
+
+def purger_entrees_supprimees_youtube():
+    """
+    Purge atomiquement (+ .bak) toutes les entrées marquées `youtube_deleted=True`
+    dans `vod_catalog.json` et dans `derniers_uploads` (mémoire + `state.json`).
+    """
+    global _cache_vod_catalog
+    purges_cat = 0
+    with lock_vod_catalog:
+        try:
+            data, _ = lire_json_avec_secours(FICHIER_VOD_CATALOG, autoriser_backup=True, type_attendu=dict)
+            courant = dict(data) if isinstance(data, dict) else dict(_cache_vod_catalog)
+        except LectureJsonErreur as e:
+            raise RuntimeError(f"vod_catalog.json unreadable, purge aborted: {e}") from e
+
+        cles_suppr = [
+            k for k, e in courant.items()
+            if isinstance(e, dict) and (e.get("youtube_deleted") or e.get("statut_upload") == "supprimee_youtube")
+        ]
+        for k in cles_suppr:
+            courant.pop(k, None)
+        purges_cat = len(cles_suppr)
+        if purges_cat > 0:
+            ecrire_json_atomique(FICHIER_VOD_CATALOG, courant, garder_backup=True)
+            _cache_vod_catalog = dict(courant)
+
+    purges_rec = 0
+    with lock_state:
+        avant = len(derniers_uploads)
+        derniers_uploads[:] = [
+            u for u in derniers_uploads
+            if not (isinstance(u, dict) and u.get("youtube_deleted"))
+        ]
+        purges_rec = avant - len(derniers_uploads)
+    if purges_rec > 0:
+        sauvegarder_etat()
+
+    logger.info(f"[VOD Catalog] Purged YouTube-deleted entries: catalog={purges_cat}, recent_uploads={purges_rec}.")
+    return {
+        "ok": True,
+        "purged_catalog": purges_cat,
+        "purged_recent": purges_rec,
+        "purged_total": max(purges_cat, purges_rec),
+    }
+
+
+def marquer_statuts_youtube_catalog(ids_existants, ids_supprimes):
+    """
+    Met à jour atomiquement (+ .bak) le drapeau `youtube_deleted` dans `vod_catalog.json`
+    et dans `derniers_uploads` (mémoire + `state.json`).
+    """
+    global _cache_vod_catalog
+    exist_set = {str(x).strip() for x in (ids_existants or []) if str(x).strip()}
+    del_set = {str(x).strip() for x in (ids_supprimes or []) if str(x).strip()}
+    horodatage = datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+    mod_cat = 0
+    with lock_vod_catalog:
+        try:
+            data, _ = lire_json_avec_secours(FICHIER_VOD_CATALOG, autoriser_backup=True, type_attendu=dict)
+            courant = dict(data) if isinstance(data, dict) else dict(_cache_vod_catalog)
+        except LectureJsonErreur as e:
+            raise RuntimeError(f"vod_catalog.json unreadable, sync update aborted: {e}") from e
+
+        for fn, entree in courant.items():
+            if not isinstance(entree, dict):
+                continue
+            vid = str(entree.get("video_id") or "").strip()
+            if not vid:
+                continue
+            if vid in del_set:
+                if not entree.get("youtube_deleted") or entree.get("statut_upload") != "supprimee_youtube":
+                    entree["youtube_deleted"] = True
+                    entree["youtube_deleted_at"] = entree.get("youtube_deleted_at") or horodatage
+                    entree["statut_upload"] = "supprimee_youtube"
+                    mod_cat += 1
+            elif vid in exist_set:
+                if entree.get("youtube_deleted") or entree.get("statut_upload") == "supprimee_youtube":
+                    entree["youtube_deleted"] = False
+                    entree["youtube_deleted_at"] = ""
+                    entree["statut_upload"] = "uploade"
+                    mod_cat += 1
+
+        if mod_cat > 0:
+            ecrire_json_atomique(FICHIER_VOD_CATALOG, courant, garder_backup=True)
+            _cache_vod_catalog = dict(courant)
+
+    mod_rec = 0
+    with lock_state:
+        for u in derniers_uploads:
+            if not isinstance(u, dict):
+                continue
+            vid = str(u.get("video_id") or "").strip()
+            if not vid:
+                continue
+            if vid in del_set and not u.get("youtube_deleted"):
+                u["youtube_deleted"] = True
+                u["youtube_deleted_at"] = horodatage
+                mod_rec += 1
+            elif vid in exist_set and u.get("youtube_deleted"):
+                u["youtube_deleted"] = False
+                u["youtube_deleted_at"] = ""
+                mod_rec += 1
+    if mod_rec > 0:
+        sauvegarder_etat()
+
+    return {"updated_catalog": mod_cat, "updated_recent": mod_rec}
+
+
+def creer_client_youtube_oauth_non_interactif(fichier_token=None):
+    """
+    Crée un client YouTube Data API v3 authentifié exclusivement avec les credentials OAuth
+    du propriétaire de la chaîne (jamais d'accès anonyme/clé API, pour ne pas confondre
+    les vidéos privées avec des vidéos supprimées) et sans jamais ouvrir de flux OAuth interactif.
+    """
+    token_path = fichier_token or FICHIER_YT_CHAPTERS_TOKEN
+    if not token_path or not os.path.isfile(token_path):
+        raise RuntimeError(
+            "YouTube OAuth token is missing. Authenticate with owner OAuth credentials "
+            "(yt_chapters_token.json) before running YouTube Sync."
+        )
+    try:
+        from google.auth.transport.requests import Request
+        from google.oauth2.credentials import Credentials
+        from googleapiclient.discovery import build
+    except ImportError as e:
+        raise RuntimeError("Google API libraries are not installed (pip install -r requirements.txt).") from e
+
+    scopes = ["https://www.googleapis.com/auth/youtube"]
+    try:
+        creds = Credentials.from_authorized_user_file(token_path, scopes)
+    except Exception as e:
+        raise RuntimeError(f"YouTube OAuth token is invalid or unreadable: {e}") from e
+
+    if not creds or not creds.valid:
+        if creds and creds.expired and creds.refresh_token:
+            try:
+                creds.refresh(Request())
+                ecrire_texte_atomique(token_path, creds.to_json(), permissions=0o600)
+            except Exception as e:
+                raise RuntimeError(
+                    f"YouTube OAuth token expired and could not be refreshed: {e}. "
+                    "Re-authenticate with owner OAuth credentials."
+                ) from e
+        else:
+            raise RuntimeError(
+                "YouTube OAuth token is expired or lacks a refresh token. "
+                "Re-authenticate with owner OAuth credentials before running YouTube Sync."
+            )
+
+    return build("youtube", "v3", credentials=creds)
+
+
+def verifier_ids_youtube_en_lot(video_ids, youtube_client=None, fichier_token=None, quota_source="web_ui"):
+    """
+    Vérifie l'existence d'une liste de `video_id` via `videos.list(part="status")`
+    par paquets de 50 IDs (1 unité de quota par paquet).
+    N'altère aucun fichier d'état. En cas d'erreur réseau, quota ou auth sur un paquet,
+    lève une exception immédiatement afin qu'aucune donnée locale ne soit modifiée.
+    """
+    ids_uniques = []
+    vus = set()
+    for raw in (video_ids or []):
+        vid = str(raw or "").strip()
+        if vid and vid not in vus:
+            vus.add(vid)
+            ids_uniques.append(vid)
+
+    if not ids_uniques:
+        return {"checked": 0, "batches": 0, "existing_ids": [], "deleted_ids": []}
+
+    yt = youtube_client if youtube_client is not None else creer_client_youtube_oauth_non_interactif(fichier_token=fichier_token)
+    existants = set()
+    batches = 0
+
+    for i in range(0, len(ids_uniques), 50):
+        lot = ids_uniques[i:i + 50]
+        resp = yt.videos().list(part="status", id=",".join(lot)).execute()
+        batches += 1
+        try:
+            quota_tracker.enregistrer_consommation(quota_source, "videos.list", 1)
+        except Exception:
+            pass
+        if not isinstance(resp, dict) or "items" not in resp:
+            raise RuntimeError("Unexpected YouTube API response while checking video status.")
+        for item in resp.get("items") or []:
+            if isinstance(item, dict) and item.get("id"):
+                existants.add(str(item["id"]).strip())
+
+    ids_existants = [vid for vid in ids_uniques if vid in existants]
+    ids_supprimes = [vid for vid in ids_uniques if vid not in existants]
+    return {
+        "checked": len(ids_uniques),
+        "batches": batches,
+        "existing_ids": ids_existants,
+        "deleted_ids": ids_supprimes,
+    }
+
+
+def synchroniser_statut_youtube(youtube_client=None, fichier_token=None):
+    """
+    Synchronise à la demande les `video_id` locaux (`vod_catalog.json` + `derniers_uploads`)
+    avec YouTube Data API v3 (`videos.list`, part=`status`, paquets de 50).
+    En cas d'erreur réseau, quota ou auth, ne modifie/supprime rien.
+    """
+    catalog = lire_vod_catalog()
+    with lock_state:
+        recents = [dict(u) for u in derniers_uploads]
+
+    tous_ids = []
+    for entree in catalog.values():
+        if isinstance(entree, dict) and entree.get("video_id"):
+            tous_ids.append(str(entree["video_id"]).strip())
+    for u in recents:
+        if isinstance(u, dict) and u.get("video_id"):
+            tous_ids.append(str(u["video_id"]).strip())
+
+    res_api = verifier_ids_youtube_en_lot(
+        tous_ids,
+        youtube_client=youtube_client,
+        fichier_token=fichier_token,
+        quota_source="web_ui",
+    )
+    if res_api["checked"] == 0:
+        return {
+            "ok": True,
+            "checked": 0,
+            "batches": 0,
+            "existing": 0,
+            "deleted": 0,
+            "deleted_ids": [],
+            "updated_catalog": 0,
+            "updated_recent": 0,
+        }
+
+    maj = marquer_statuts_youtube_catalog(res_api["existing_ids"], res_api["deleted_ids"])
+    logger.info(
+        f"[YouTube Sync] Checked {res_api['checked']} video(s) in {res_api['batches']} batch(es): "
+        f"{len(res_api['existing_ids'])} existing, {len(res_api['deleted_ids'])} deleted."
+    )
+    return {
+        "ok": True,
+        "checked": res_api["checked"],
+        "batches": res_api["batches"],
+        "existing": len(res_api["existing_ids"]),
+        "deleted": len(res_api["deleted_ids"]),
+        "deleted_ids": res_api["deleted_ids"],
+        **maj,
+    }
 
 
 DELAI_GRACE_CRASH_SEC = 300          # Grâce après crash : le live peut reprendre
@@ -1328,7 +1676,10 @@ def arreter_enregistrement_streamer(cle_unique):
     tuer_arbre_processus(proc)
     f_actif = meta["fichier_actif"]
     if os.path.exists(f_actif) and os.path.getsize(f_actif) > 1024:
-        session_id = f"{meta['prefixe_date']}_{cle_unique}_{int(time.time())}"
+        fin_ts = time.time()
+        session_id = f"{meta['prefixe_date']}_{cle_unique}_{int(fin_ts)}"
+        debut_utc = normaliser_timestamp_utc(meta.get("start_ts") or meta.get("debut_timestamp"))
+        lid = str(meta.get("live_id") or meta.get("stream_id") or meta.get("twitch_broadcast_id") or "").strip()
         with lock_state:
             en_attente_vod.append({
                 "session_id": session_id,
@@ -1337,8 +1688,12 @@ def arreter_enregistrement_streamer(cle_unique):
                 "plateforme": meta["plateforme"],
                 "id_chaine": meta["id_chaine"],
                 "prefixe_date": meta["prefixe_date"],
-                "debut_timestamp": meta["debut_timestamp"],
-                "heure_fin": time.time(),
+                "debut_timestamp": debut_utc,
+                "heure_fin": fin_ts,
+                "start_ts": debut_utc,
+                "end_ts": fin_ts,
+                "live_id": lid,
+                "stream_id": lid,
                 "fichier_local": f_actif,
                 "fichiers_locaux": fichiers_segments_meta(meta),
                 "twitch_broadcast_id": meta.get("twitch_broadcast_id", ""),
@@ -1486,21 +1841,28 @@ def charger_etat_au_demarrage():
 
                 if fichier_valide and fichier_valide not in fichiers_deja_en_attente:
                     logger.warning(f"[Crash Recovery] Interrupted recording recovered for {cle}: {fichier_valide}")
+                    fin_ts = time.time()
+                    debut_utc = normaliser_timestamp_utc(meta.get("start_ts") or meta.get("debut_timestamp"))
+                    lid = str(meta.get("live_id") or meta.get("stream_id") or meta.get("twitch_broadcast_id") or "").strip()
                     en_attente_vod.append({
-                        "session_id": f"{meta['prefixe_date']}_{cle}_{int(time.time())}",
+                        "session_id": f"{meta['prefixe_date']}_{cle}_{int(fin_ts)}",
                         "cle_unique": cle,
                         "nom": meta["nom"],
                         "plateforme": meta["plateforme"],
                         "id_chaine": meta["id_chaine"],
                         "prefixe_date": meta["prefixe_date"],
-                        "debut_timestamp": meta["debut_timestamp"],
-                        "heure_fin": time.time(),
+                        "debut_timestamp": debut_utc,
+                        "heure_fin": fin_ts,
+                        "start_ts": debut_utc,
+                        "end_ts": fin_ts,
+                        "live_id": lid,
+                        "stream_id": lid,
                         "fichier_local": fichier_valide,
                         "fichiers_locaux": [
                             p for p in (meta.get("fichiers_locaux_prefixe") or []) if p and p != fichier_valide
                         ] + [fichier_valide],
                         "crash_recovered": True,
-                        "recovery_grace_until": time.time() + DELAI_GRACE_CRASH_SEC,
+                        "recovery_grace_until": fin_ts + DELAI_GRACE_CRASH_SEC,
                         "twitch_broadcast_id": meta.get("twitch_broadcast_id", ""),
                         "twitch_started_timestamp": meta.get("twitch_started_timestamp", 0.0),
                     })
@@ -1567,13 +1929,239 @@ def formater_date_affichage(nom_fichier):
 
 
 def parse_publish_date_kst(publish_date_str):
-    """Convertit 'YYYY-MM-DD HH:MM:SS' (KST) en timestamp Unix."""
+    """Convertit 'YYYY-MM-DD HH:MM:SS' (KST UTC+9) en timestamp Unix UTC."""
     try:
         kst = timezone(timedelta(hours=9))
         dt = datetime.strptime(publish_date_str.strip(), "%Y-%m-%d %H:%M:%S").replace(tzinfo=kst)
-        return dt.timestamp()
+        return dt.astimezone(timezone.utc).timestamp()
     except Exception:
         return 0.0
+
+
+def normaliser_timestamp_utc(valeur, default_tz=timezone.utc):
+    """
+    Normalise un horodatage (float/int Unix, datetime, ISO-8601 avec ou sans fuseau,
+    ou date CHZZK 'YYYY-MM-DD HH:MM:SS') en timestamp Unix UTC (float >= 0.0).
+    """
+    if valeur is None or valeur == "":
+        return 0.0
+    if isinstance(valeur, (int, float)):
+        v = float(valeur)
+        return v if v > 0.0 else 0.0
+    if isinstance(valeur, datetime):
+        dt = valeur if valeur.tzinfo is not None else valeur.replace(tzinfo=default_tz)
+        return dt.astimezone(timezone.utc).timestamp()
+    if isinstance(valeur, str):
+        s = valeur.strip()
+        if not s:
+            return 0.0
+        try:
+            v = float(s)
+            return v if v > 0.0 else 0.0
+        except ValueError:
+            pass
+        iso = s[:-1] + "+00:00" if s.endswith("Z") else s
+        try:
+            dt = datetime.fromisoformat(iso)
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=default_tz)
+            return dt.astimezone(timezone.utc).timestamp()
+        except ValueError:
+            pass
+        for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S"):
+            try:
+                dt = datetime.strptime(s, fmt).replace(tzinfo=default_tz)
+                return dt.astimezone(timezone.utc).timestamp()
+            except ValueError:
+                continue
+    return 0.0
+
+
+def extraire_fenetre_vod_utc(vod, session_start_ts=0.0, session_end_ts=0.0):
+    """
+    Extrait la fenêtre temporelle UTC `(vod_start_ts, vod_end_ts)` d'une VOD (Twitch, CHZZK ou entrée catalogue).
+    Prend en charge les dates CHZZK en KST (UTC+9) et les champs `start_ts`/`end_ts` ou `timestamp`+`duration`.
+    """
+    if not isinstance(vod, dict):
+        return 0.0, 0.0
+
+    ptf = str(vod.get("plateforme") or vod.get("source") or "").lower()
+    tz_defaut = timezone(timedelta(hours=9)) if "chzzk" in ptf else timezone.utc
+
+    start_ts = normaliser_timestamp_utc(vod.get("start_ts"), default_tz=tz_defaut)
+    end_ts = normaliser_timestamp_utc(vod.get("end_ts"), default_tz=tz_defaut)
+    duration = float(vod.get("duration") or 0.0)
+
+    if start_ts > 0.0 and end_ts > 0.0:
+        return start_ts, max(start_ts, end_ts)
+
+    ts = normaliser_timestamp_utc(vod.get("timestamp"), default_tz=tz_defaut)
+    if ts <= 0.0 and vod.get("publishDate"):
+        ts = normaliser_timestamp_utc(vod.get("publishDate"), default_tz=timezone(timedelta(hours=9)))
+
+    ts_type = str(vod.get("ts_type") or ("publish" if "chzzk" in ptf else "start")).lower()
+    if ts > 0.0:
+        if ts_type == "publish":
+            if duration > 0.0:
+                vod_end = ts
+                vod_start = max(0.0, ts - duration)
+            else:
+                vod_start = ts
+                vod_end = ts
+        else:
+            vod_start = ts
+            vod_end = ts + duration if duration > 0.0 else ts
+        if start_ts > 0.0:
+            vod_start = start_ts
+        if end_ts > 0.0:
+            vod_end = end_ts
+        return vod_start, max(vod_start, vod_end)
+
+    if start_ts > 0.0:
+        return start_ts, start_ts + duration if duration > 0.0 else start_ts
+    if end_ts > 0.0:
+        return max(0.0, end_ts - duration) if duration > 0.0 else end_ts, end_ts
+
+    s_start = normaliser_timestamp_utc(session_start_ts)
+    s_end = normaliser_timestamp_utc(session_end_ts)
+    if s_start > 0.0:
+        return s_start, max(s_start, s_end) if s_end > 0.0 else s_start
+    return 0.0, 0.0
+
+
+def _ids_session_live(obj):
+    """Extrait l'ensemble normalisé des identifiants de session live (live_id, stream_id, broadcast_id)."""
+    if not isinstance(obj, dict):
+        return set()
+    ids = set()
+    for champ in ("live_id", "stream_id", "broadcast_id", "twitch_broadcast_id"):
+        val = str(obj.get(champ) or "").strip()
+        if val:
+            ids.add(val)
+    return ids
+
+
+def trouver_clean_vod_couvrant_recording(
+    session,
+    catalog=None,
+    vods_en_ligne=None,
+    hist_set=None,
+    marge_sec=300.0,
+    seuil_chevauchement=0.80,
+):
+    """
+    Vérifie si une Clean VOD (déjà enregistrée dans vod_catalog.json en file/uploadée
+    ou déjà archivée dans historique_vods.json pour le même streamer) couvre déjà ce Recording.
+
+    Critères :
+      - même `live_id` / `stream_id` / `broadcast_id` non vide, OU
+      - chevauchement temporel UTC >= 80 % de la durée du Recording dans `[vod_start - 5 min, vod_end + 5 min]`.
+      - Garde-fou durée <= 0 (crash instantané) : couvert si `rec_start` est dans `[vod_start - 5 min, vod_end + 5 min]`.
+
+    Retourne un dict descriptif si couvert, sinon None.
+    """
+    if not isinstance(session, dict):
+        return None
+
+    cle_unique = str(session.get("cle_unique") or "").strip().lower()
+    ptf = str(session.get("plateforme") or "").strip().lower()
+    tz_defaut = timezone(timedelta(hours=9)) if ptf == "chzzk" else timezone.utc
+
+    rec_ids = _ids_session_live(session)
+    rec_start = normaliser_timestamp_utc(
+        session.get("start_ts") if session.get("start_ts") is not None else session.get("debut_timestamp"),
+        default_tz=tz_defaut,
+    )
+    rec_end = normaliser_timestamp_utc(
+        session.get("end_ts") if session.get("end_ts") is not None else session.get("heure_fin"),
+        default_tz=tz_defaut,
+    )
+
+    cat = catalog if isinstance(catalog, dict) else lire_vod_catalog()
+    candidats = []
+
+    # 1. Clean VODs du catalogue persistant (en file, en cours d'upload ou déjà uploadées)
+    for entree in (cat or {}).values():
+        if not isinstance(entree, dict):
+            continue
+        if str(entree.get("type_capture") or "") not in ("vod_propre", "vod_recuperee"):
+            continue
+        cu_e = str(entree.get("cle_unique") or "").strip().lower()
+        if cle_unique and cu_e and cu_e != cle_unique:
+            continue
+        vod_start, vod_end = extraire_fenetre_vod_utc(entree)
+        vod_label = (
+            (entree.get("vod_ids") or [None])[0]
+            or entree.get("live_id")
+            or entree.get("broadcast_id")
+            or entree.get("fichier")
+            or "unknown"
+        )
+        candidats.append({
+            "vod_id": str(vod_label),
+            "live_ids": _ids_session_live(entree),
+            "start_ts": vod_start,
+            "end_ts": vod_end,
+            "entry": entree,
+        })
+
+    # 2. Clean VODs déjà dans l'historique retournées par l'API (filet de sécurité rétroactif)
+    if vods_en_ligne and hist_set:
+        for v in vods_en_ligne:
+            if not isinstance(v, dict) or not vod_deja_dans_historique(v, hist_set):
+                continue
+            vod_start, vod_end = extraire_fenetre_vod_utc(v)
+            candidats.append({
+                "vod_id": str(v.get("id") or v.get("broadcast_id") or "unknown"),
+                "live_ids": _ids_session_live(v),
+                "start_ts": vod_start,
+                "end_ts": vod_end,
+                "entry": v,
+            })
+
+    for cand in candidats:
+        # Critère 1 : même live_id / stream_id / broadcast_id
+        communs = rec_ids & cand["live_ids"]
+        if communs:
+            id_match = sorted(communs)[0]
+            return {
+                "vod_id": cand["vod_id"],
+                "raison": f"matching live_id={id_match}",
+                "overlap_ratio": 1.0,
+                "entry": cand["entry"],
+            }
+
+        # Critère 2 : chevauchement temporel UTC dans [vod_start - marge, vod_end + marge]
+        vod_start = cand["start_ts"]
+        vod_end = cand["end_ts"]
+        if rec_start <= 0.0 or vod_start <= 0.0 or vod_end <= 0.0:
+            continue
+        win_start = vod_start - float(marge_sec)
+        win_end = vod_end + float(marge_sec)
+
+        if rec_end <= rec_start:
+            # Garde-fou durée <= 0 (crash instantané) : pas de division par zéro
+            if win_start <= rec_start <= win_end:
+                return {
+                    "vod_id": cand["vod_id"],
+                    "raison": "instant recording start within Clean VOD window (±5 min)",
+                    "overlap_ratio": 1.0,
+                    "entry": cand["entry"],
+                }
+            continue
+
+        rec_dur = rec_end - rec_start
+        overlap = max(0.0, min(rec_end, win_end) - max(rec_start, win_start))
+        ratio = overlap / rec_dur
+        if ratio >= float(seuil_chevauchement):
+            return {
+                "vod_id": cand["vod_id"],
+                "raison": f"temporal overlap {ratio * 100:.1f}% (>= {seuil_chevauchement * 100:.0f}%)",
+                "overlap_ratio": ratio,
+                "entry": cand["entry"],
+            }
+
+    return None
 
 
 def obtenir_duree_locale(chemin_fichier):
@@ -1663,22 +2251,33 @@ def deplacer_vers_queue_atomique(source, destination_finale, eviter_collision=Tr
     return dest
 
 
-def verifier_live_chzzk(streamer):
+def obtenir_info_live_chzzk(streamer):
+    """Interroge l'API polling v2 CHZZK et retourne les métadonnées live (dont live_id) si OPEN, sinon None."""
     id_chaine = streamer["id_ou_url"]
     url = f"https://api.chzzk.naver.com/polling/v2/channels/{id_chaine}/live-status"
     try:
         r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=HTTP_TIMEOUT)
         if r.status_code != 200:
             logger.debug(f"CHZZK live API HTTP {r.status_code} ({streamer['nom']})")
-            return False
+            return None
         resp = r.json()
         if not isinstance(resp, dict):
-            return False
+            return None
         content = resp.get("content") or {}
-        return isinstance(content, dict) and content.get("status") == "OPEN"
+        if isinstance(content, dict) and content.get("status") == "OPEN":
+            live_id = str(content.get("liveId") or content.get("chatChannelId") or "").strip()
+            return {
+                "live_id": live_id,
+                "title": str(content.get("liveTitle") or ""),
+            }
+        return None
     except Exception as e:
         logger.debug(f"CHZZK live API error ({streamer['nom']}): {e}")
-        return False
+        return None
+
+
+def verifier_live_chzzk(streamer):
+    return obtenir_info_live_chzzk(streamer) is not None
 
 
 def verifier_live_twitch_ytdlp(streamer):
@@ -1727,8 +2326,9 @@ def verifier_lives_batch(streamers_a_verifier):
     for cle, s in chzzk_items:
         if stop_event.is_set():
             break
-        if verifier_live_chzzk(s):
-            lives_detectes[cle] = {}
+        info_chzzk = obtenir_info_live_chzzk(s)
+        if info_chzzk is not None:
+            lives_detectes[cle] = info_chzzk
 
     return lives_detectes
 
@@ -1813,13 +2413,16 @@ def lister_vods_en_ligne(streamer, limite=10):
                         pref = obtenir_heure_prefixe("chzzk")
                 except Exception:
                     pref = obtenir_heure_prefixe("chzzk")
+                vod_live_id = str(v.get("liveId") or v.get("liveNo") or "").strip()
                 resultats.append({
                     "id": vid,
-                    "alt_ids": [],
+                    "alt_ids": [f"chzzk_live_{vod_live_id}"] if vod_live_id else [],
                     "broadcast_id": "",
+                    "live_id": vod_live_id,
                     "url": f"https://chzzk.naver.com/video/{vid}",
                     "duration": float(v.get("duration", 0)),
                     "timestamp": ts,
+                    "publishDate": pub_str,
                     "ts_type": "publish",
                     "prefixe_date": pref,
                     "source": "chzzk",
@@ -2111,10 +2714,15 @@ def worker_traitement_post_live(session):
     ptf = session["plateforme"]
     segments = liste_fichiers_session(session)
     fichier_local = choisir_segment_principal(segments) or session["fichier_local"]
-    debut_ts = float(session["debut_timestamp"])
-    heure_fin = float(session.get("heure_fin", time.time()))
+    debut_ts = normaliser_timestamp_utc(
+        session.get("start_ts") if session.get("start_ts") is not None else session.get("debut_timestamp")
+    )
+    heure_fin = normaliser_timestamp_utc(
+        session.get("end_ts") if session.get("end_ts") is not None else session.get("heure_fin", time.time())
+    )
     twitch_bid = str(session.get("twitch_broadcast_id", "") or "").strip()
-    twitch_started_ts = float(session.get("twitch_started_timestamp", 0.0) or 0.0)
+    live_id = str(session.get("live_id") or session.get("stream_id") or twitch_bid or "").strip()
+    twitch_started_ts = normaliser_timestamp_utc(session.get("twitch_started_timestamp", 0.0) or 0.0)
 
     streamers_map = charger_streamers()
     streamer_cfg = streamers_map.get(cle_unique, {
@@ -2147,11 +2755,21 @@ def worker_traitement_post_live(session):
             ids_a_archiver.extend(vod_valide.get("alt_ids", []))
         if ptf == "twitch" and twitch_bid:
             ids_a_archiver.append(f"twitch_stream_{twitch_bid}")
+        elif ptf == "chzzk" and live_id:
+            chzzk_live_key = f"chzzk_live_{live_id}"
+            if chzzk_live_key not in ids_a_archiver:
+                ids_a_archiver.append(chzzk_live_key)
 
         remplacement_reussi = False
 
         # 1. Standard public VOD download
         if vod_valide:
+            vod_start_utc, vod_end_utc = extraire_fenetre_vod_utc(
+                vod_valide, session_start_ts=debut_ts, session_end_ts=heure_fin
+            )
+            vod_live_id = str(
+                vod_valide.get("live_id") or vod_valide.get("stream_id") or vod_valide.get("broadcast_id") or live_id or ""
+            ).strip()
             logger.info(f"[Post-Live] Official VOD found ({vod_valide['id']}) for {cle_unique}. Downloading...")
             fichier_dl = telecharger_vod_isolee(
                 ptf,
@@ -2171,6 +2789,11 @@ def worker_traitement_post_live(session):
                     plateforme=ptf,
                     vod_ids=ids_a_archiver,
                     broadcast_id=twitch_bid or vod_valide.get("broadcast_id", ""),
+                    live_id=vod_live_id,
+                    stream_id=vod_live_id,
+                    start_ts=vod_start_utc,
+                    end_ts=vod_end_utc,
+                    duration=float(vod_valide.get("duration") or max(0.0, vod_end_utc - vod_start_utc)),
                     titre_original=vod_valide.get("title", ""),
                     url_originale=vod_valide.get("url", ""),
                     prefixe_date=session.get("prefixe_date", ""),
@@ -2217,6 +2840,11 @@ def worker_traitement_post_live(session):
                         plateforme=ptf,
                         vod_ids=ids_a_archiver,
                         broadcast_id=bid_cible,
+                        live_id=bid_cible or vod_live_id,
+                        stream_id=bid_cible or vod_live_id,
+                        start_ts=vod_start_utc,
+                        end_ts=vod_end_utc,
+                        duration=float(vod_valide.get("duration") or max(0.0, vod_end_utc - vod_start_utc)),
                         titre_original=vod_valide.get("title", ""),
                         url_originale=vod_valide.get("url", ""),
                         prefixe_date=session.get("prefixe_date", ""),
@@ -2263,6 +2891,11 @@ def worker_traitement_post_live(session):
                     plateforme=ptf,
                     vod_ids=ids_a_archiver,
                     broadcast_id=twitch_bid,
+                    live_id=twitch_bid,
+                    stream_id=twitch_bid,
+                    start_ts=twitch_started_ts or debut_ts,
+                    end_ts=max(heure_fin, twitch_started_ts or debut_ts),
+                    duration=max(0.0, heure_fin - (twitch_started_ts or debut_ts)),
                     titre_original=session.get("titre_live", ""),
                     url_originale=url_tt,
                     prefixe_date=session.get("prefixe_date", ""),
@@ -2275,7 +2908,25 @@ def worker_traitement_post_live(session):
                 remplacement_reussi = True
                 logger.info(f"[Post-Live] Hidden Twitch VOD recovered and queued: {os.path.basename(dest_reelle)}")
 
-        # 3. Final fallback: remux local recording (.ts / .mkv)
+        # 3. Duplicate safeguard + Final fallback: remux local recording (.ts / .mkv)
+        if not remplacement_reussi and not stop_event.is_set():
+            couverture = trouver_clean_vod_couvrant_recording(
+                session,
+                vods_en_ligne=vods,
+                hist_set=hist_set,
+            )
+            if couverture:
+                logger.info(
+                    f"[Post-Live] Fallback recording upload cancelled for {cle_unique} (session {session_id}): "
+                    f"duplicate already covered by Clean VOD {couverture['vod_id']} ({couverture['raison']}). "
+                    f"Deleting redundant local file(s)."
+                )
+                tous_fichiers = list(segments)
+                if fichier_local and fichier_local not in tous_fichiers:
+                    tous_fichiers.append(fichier_local)
+                supprimer_segments_session(tous_fichiers)
+                remplacement_reussi = True
+
         if not remplacement_reussi and not stop_event.is_set():
             logger.info(f"[Post-Live] VOD unavailable or download failed for {cle_unique}. Remuxing local backup...")
             remux_reussi = False
@@ -2338,6 +2989,11 @@ def worker_traitement_post_live(session):
                         plateforme=ptf,
                         vod_ids=ids_a_archiver,
                         broadcast_id=twitch_bid,
+                        live_id=live_id,
+                        stream_id=live_id,
+                        start_ts=debut_ts,
+                        end_ts=heure_fin,
+                        duration=max(0.0, heure_fin - debut_ts),
                         titre_original=session.get("titre_live", ""),
                         url_originale=(vod_valide or {}).get("url", ""),
                         prefixe_date=session.get("prefixe_date", ""),
@@ -2499,6 +3155,8 @@ def _telecharger_et_enfiler_vod_rattrapage(cle_unique, streamer, vod, hist_set=N
                 hist_set.update(ids_ok)
 
             taille_q_mo = round(os.path.getsize(dest_reelle) / (1024 * 1024), 1)
+            vod_start_utc, vod_end_utc = extraire_fenetre_vod_utc(vod)
+            vod_live_id = str(vod.get("live_id") or vod.get("stream_id") or bid or "").strip()
             enregistrer_entree_vod_catalog(
                 os.path.basename(dest_reelle),
                 cle_unique=cle_unique,
@@ -2506,6 +3164,11 @@ def _telecharger_et_enfiler_vod_rattrapage(cle_unique, streamer, vod, hist_set=N
                 plateforme=ptf,
                 vod_ids=ids_ok,
                 broadcast_id=bid,
+                live_id=vod_live_id,
+                stream_id=vod_live_id,
+                start_ts=vod_start_utc,
+                end_ts=vod_end_utc,
+                duration=float(vod.get("duration") or max(0.0, vod_end_utc - vod_start_utc)),
                 titre_original=vod.get("title", ""),
                 url_originale=vod.get("url", ""),
                 prefixe_date=pref,
@@ -3557,6 +4220,7 @@ def demarrer_enregistrement_live(cle_unique, streamer, live_info=None):
 
     twitch_bid = str(live_info.get("broadcast_id", "") or "").strip() if ptf == "twitch" else ""
     twitch_started_ts = float(live_info.get("started_timestamp", 0.0) or 0.0) if ptf == "twitch" else 0.0
+    live_id = str(live_info.get("live_id") or live_info.get("stream_id") or twitch_bid or "").strip()
 
     # Disk space safeguard before starting any live capture
     if not espace_disque_suffisant(DISQUE_SEUIL_MIN_LIVE, contexte=f"live recording {cle_unique}"):
@@ -3584,6 +4248,7 @@ def demarrer_enregistrement_live(cle_unique, streamer, live_info=None):
             prefixe_date = session_reprise.get("prefixe_date") or prefixe_date
             twitch_bid = twitch_bid or str(session_reprise.get("twitch_broadcast_id", "") or "")
             twitch_started_ts = twitch_started_ts or float(session_reprise.get("twitch_started_timestamp", 0.0) or 0.0)
+            live_id = live_id or str(session_reprise.get("live_id") or session_reprise.get("stream_id") or twitch_bid or "").strip()
             logger.info(
                 f"[REC] Live resumed for {cle_unique}: attached {len(prefixe_segments)} recovered segment(s)."
             )
@@ -3644,6 +4309,9 @@ def demarrer_enregistrement_live(cle_unique, streamer, live_info=None):
                     "id_chaine": id_chaine,
                     "prefixe_date": prefixe_date,
                     "debut_timestamp": debut_ts,
+                    "start_ts": debut_ts,
+                    "live_id": live_id,
+                    "stream_id": live_id,
                     "fichier_sortie": f_sortie,
                     "fichier_secours": f_secours,
                     "fichier_actif": fichier_actif,
@@ -3685,7 +4353,10 @@ def arreter_enregistrements_proprement():
         tuer_arbre_processus(proc)
         f_actif = meta["fichier_actif"]
         if os.path.exists(f_actif) and os.path.getsize(f_actif) > 1024:
-            session_id = f"{meta['prefixe_date']}_{cle_unique}_{int(time.time())}"
+            fin_ts = time.time()
+            session_id = f"{meta['prefixe_date']}_{cle_unique}_{int(fin_ts)}"
+            debut_utc = normaliser_timestamp_utc(meta.get("start_ts") or meta.get("debut_timestamp"))
+            lid = str(meta.get("live_id") or meta.get("stream_id") or meta.get("twitch_broadcast_id") or "").strip()
             with lock_state:
                 en_attente_vod.append({
                     "session_id": session_id,
@@ -3694,8 +4365,12 @@ def arreter_enregistrements_proprement():
                     "plateforme": meta["plateforme"],
                     "id_chaine": meta["id_chaine"],
                     "prefixe_date": meta["prefixe_date"],
-                    "debut_timestamp": meta["debut_timestamp"],
-                    "heure_fin": time.time(),
+                    "debut_timestamp": debut_utc,
+                    "heure_fin": fin_ts,
+                    "start_ts": debut_utc,
+                    "end_ts": fin_ts,
+                    "live_id": lid,
+                    "stream_id": lid,
                     "fichier_local": f_actif,
                     "fichiers_locaux": fichiers_segments_meta(meta),
                     "twitch_broadcast_id": meta.get("twitch_broadcast_id", ""),
@@ -3868,7 +4543,10 @@ def boucle_principale():
                         f_actif = meta["fichier_actif"]
 
                         if os.path.exists(f_actif) and os.path.getsize(f_actif) > 1024:
-                            session_id = f"{meta['prefixe_date']}_{cle_unique}_{int(time.time())}"
+                            fin_ts = time.time()
+                            session_id = f"{meta['prefixe_date']}_{cle_unique}_{int(fin_ts)}"
+                            debut_utc = normaliser_timestamp_utc(meta.get("start_ts") or meta.get("debut_timestamp"))
+                            lid = str(meta.get("live_id") or meta.get("stream_id") or meta.get("twitch_broadcast_id") or "").strip()
                             en_attente_vod.append({
                                 "session_id": session_id,
                                 "cle_unique": cle_unique,
@@ -3876,8 +4554,12 @@ def boucle_principale():
                                 "plateforme": meta["plateforme"],
                                 "id_chaine": meta["id_chaine"],
                                 "prefixe_date": meta["prefixe_date"],
-                                "debut_timestamp": meta["debut_timestamp"],
-                                "heure_fin": time.time(),
+                                "debut_timestamp": debut_utc,
+                                "heure_fin": fin_ts,
+                                "start_ts": debut_utc,
+                                "end_ts": fin_ts,
+                                "live_id": lid,
+                                "stream_id": lid,
                                 "fichier_local": f_actif,
                                 "fichiers_locaux": fichiers_segments_meta(meta),
                                 "twitch_broadcast_id": meta.get("twitch_broadcast_id", ""),

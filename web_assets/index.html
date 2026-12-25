@@ -537,6 +537,8 @@
             <option value="vod_recuperee" data-i18n="vods.type_recovered_vod">Recovered VOD</option>
             <option value="recording" data-i18n="vods.type_recording">Live recording</option>
           </select>
+          <button id="btn-yt-sync" class="btn sm primary" onclick="synchroniserYouTubeCatalog()" data-i18n="actions.sync_youtube">Sync YouTube</button>
+          <button id="btn-yt-purge" class="btn sm danger" style="display:none;" onclick="purgerSupprimeesYouTube()"></button>
           <button class="btn sm" onclick="chargerCatalogVods()" data-i18n="common.refresh">Refresh</button>
         </div>
       </div>
@@ -1603,19 +1605,26 @@ function rendreDashboard(s) {
   if (!recents.length) {
     boxRecents.innerHTML = `<div class="empty">${esc(t('dashboard.empty_recent'))}</div>`;
   } else {
-    const rSig = recents.map(u => `${u.video_id || ''}:${u.date || ''}:${u.chapitres_nb || 0}`).join('\u0001');
+    const rSig = recents.map(u => `${u.video_id || ''}:${u.fichier || ''}:${u.date || ''}:${u.chapitres_nb || 0}:${u.youtube_deleted ? 1 : 0}`).join('\u0001');
     const rWrap = boxRecents.querySelector('.table-wrap');
     const rTbody = rWrap ? rWrap.querySelector('tbody[data-keys]') : null;
     if (!rTbody || rTbody.dataset.keys !== rSig) {
       const prevScrollLeft = rWrap ? rWrap.scrollLeft : 0;
-      boxRecents.innerHTML = `<div class="table-wrap"><table><thead><tr><th>${esc(t('dashboard.col_date'))}</th><th>${esc(t('dashboard.col_title'))}</th><th>${esc(t('dashboard.col_type'))}</th><th>${esc(t('dashboard.col_chapters'))}</th><th>${esc(t('dashboard.col_link'))}</th></tr></thead><tbody data-keys="${esc(rSig)}">` +
-        recents.map(u => `<tr>
+      boxRecents.innerHTML = `<div class="table-wrap"><table><thead><tr><th>${esc(t('dashboard.col_date'))}</th><th>${esc(t('dashboard.col_title'))}</th><th>${esc(t('dashboard.col_type'))}</th><th>${esc(t('dashboard.col_chapters'))}</th><th>${esc(t('dashboard.col_link'))}</th><th></th></tr></thead><tbody data-keys="${esc(rSig)}">` +
+        recents.map(u => {
+          const linkHtml = u.youtube_deleted
+            ? `<span class="badge err">${esc(t('vods.upload_deleted_yt'))}</span>`
+            : (u.url_youtube ? `<a href="${esc(u.url_youtube)}" target="_blank" rel="noopener">${esc(u.video_id)} ↗</a>` : '—');
+          const lbl = u.titre || u.fichier || u.video_id || '—';
+          return `<tr>
           <td class="num">${esc((u.date || '').replace('T', ' '))}</td>
           <td>${esc(u.titre)}</td>
           <td>${rendreTypeEtSource(u.type_capture, u.source_dl, '')}</td>
           <td class="num">${u.chapitres_nb || 0}</td>
-          <td>${u.url_youtube ? `<a href="${esc(u.url_youtube)}" target="_blank" rel="noopener">${esc(u.video_id)} ↗</a>` : '—'}</td>
-        </tr>`).join('') + '</tbody></table></div>';
+          <td>${linkHtml}</td>
+          <td><button class="btn danger sm" title="${esc(t('actions.remove_from_history'))}" onclick="supprimerEntreeCatalog(${esc(JSON.stringify(u.fichier || ''))}, ${esc(JSON.stringify(u.video_id || ''))}, ${esc(JSON.stringify(lbl))})">${esc(t('common.remove'))}</button></td>
+        </tr>`;
+        }).join('') + '</tbody></table></div>';
       const newWrap = boxRecents.querySelector('.table-wrap');
       if (newWrap && prevScrollLeft > 0) newWrap.scrollLeft = prevScrollLeft;
     }
@@ -2792,6 +2801,10 @@ function rendreTypeEtSource(typeCapture, sourceDl, sourceBrute) {
 }
 
 function rendreCelluleUploade(v) {
+  if (v.youtube_deleted || v.statut_upload === 'supprimee_youtube') {
+    const vidInfo = v.video_id ? ` <code class="kpi-sub">${esc(v.video_id)}</code>` : '';
+    return `<div><span class="badge err">${esc(t('vods.upload_deleted_yt'))}</span>${vidInfo}</div>`;
+  }
   if (v.url_youtube) {
     const chap = v.chapitres_nb > 0 ? `<div class="kpi-sub">${esc(t('vods.chapters_short', { count: v.chapitres_nb }))}</div>` : '';
     return `<div><span class="badge public">${esc(t('vods.upload_done'))}</span> <a href="${esc(v.url_youtube)}" target="_blank" rel="noopener">${esc(v.video_id || 'YouTube')} ↗</a></div>${chap}`;
@@ -2861,9 +2874,21 @@ async function chargerCatalogVods() {
 function rendreCatalogVods() {
   const box = document.getElementById('cat-table-box');
   const cnt = document.getElementById('cat-count-badge');
+  const btnPurge = document.getElementById('btn-yt-purge');
   if (!box) return;
   const q = normaliserRecherche(document.getElementById('cat-search')?.value || '').trim();
   const fType = document.getElementById('cat-filter-type')?.value || 'all';
+
+  const nbDeleted = (STATE.vodCatalog || []).filter(e => e.youtube_deleted || e.statut_upload === 'supprimee_youtube').length;
+  if (btnPurge) {
+    if (nbDeleted > 0) {
+      btnPurge.style.display = '';
+      btnPurge.textContent = t('actions.purge_deleted_yt', { count: nbDeleted });
+      btnPurge.dataset.count = String(nbDeleted);
+    } else {
+      btnPurge.style.display = 'none';
+    }
+  }
 
   const liste = (STATE.vodCatalog || []).filter(e => {
     if (fType !== 'all' && (e.type_capture || '') !== fType) return false;
@@ -2884,7 +2909,7 @@ function rendreCatalogVods() {
     : (p || '—');
 
   box.innerHTML = `<div class="table-wrap"><table class="cu-table"><thead><tr>
-    <th>${esc(t('vods.col_date'))}</th><th>${esc(t('vods.col_streamer'))}</th><th>${esc(t('vods.col_original_id'))}</th><th>${esc(t('vods.col_type_source'))}</th><th>${esc(t('vods.col_uploaded'))}</th>
+    <th>${esc(t('vods.col_date'))}</th><th>${esc(t('vods.col_streamer'))}</th><th>${esc(t('vods.col_original_id'))}</th><th>${esc(t('vods.col_type_source'))}</th><th>${esc(t('vods.col_uploaded'))}</th><th>${esc(t('vods.col_action'))}</th>
   </tr></thead><tbody>` + liste.slice(0, 150).map(e => {
     const idsStr = (e.vod_ids || []).length
       ? e.vod_ids.map(x => `<code>${esc(x)}</code>`).join(' ')
@@ -2898,8 +2923,60 @@ function rendreCatalogVods() {
       <td><div>${esc(titreAffiche)}</div><div class="kpi-sub">${idsStr}${lienOrig}${tailleTxt ? ' · ' + esc(tailleTxt) : ''}</div></td>
       <td>${rendreTypeEtSource(e.type_capture, e.source_dl, '')}</td>
       <td>${rendreCelluleUploade(e)}</td>
+      <td><button class="btn danger sm" title="${esc(t('actions.remove_from_history'))}" onclick="supprimerEntreeCatalog(${esc(JSON.stringify(e.fichier || ''))}, ${esc(JSON.stringify(e.video_id || ''))}, ${esc(JSON.stringify(titreAffiche))})">${esc(t('actions.remove_from_history'))}</button></td>
     </tr>`;
   }).join('') + '</tbody></table></div>';
+}
+
+async function supprimerEntreeCatalog(fichier, videoId, label) {
+  if (!confirm(t('confirm.remove_catalog_entry', { label: label || fichier || videoId || '—' }))) return;
+  try {
+    const r = await api('/api/vods/catalog/remove', {
+      method: 'POST',
+      body: JSON.stringify({ fichier: fichier || '', video_id: videoId || '' }),
+    });
+    toast(r.trouve ? t('toasts.catalog_entry_removed') : t('toasts.catalog_entry_absent'));
+    chargerCatalogVods();
+    rafraichirStatut();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+async function synchroniserYouTubeCatalog() {
+  const btn = document.getElementById('btn-yt-sync');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = t('actions.syncing_youtube');
+  }
+  try {
+    const r = await api('/api/vods/sync-youtube', { method: 'POST', body: '{}' });
+    if ((r.checked || 0) === 0) {
+      toast(t('toasts.yt_sync_none'));
+    } else {
+      toast(t('toasts.yt_sync_done', { checked: r.checked, batches: r.batches || 0, deleted: r.deleted || 0 }));
+    }
+    chargerCatalogVods();
+    rafraichirStatut();
+  } catch (e) {
+    toast(e.message, 'err');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = t('actions.sync_youtube');
+    }
+  }
+}
+
+async function purgerSupprimeesYouTube() {
+  const btn = document.getElementById('btn-yt-purge');
+  const count = Number(btn?.dataset?.count || 0) || (STATE.vodCatalog || []).filter(e => e.youtube_deleted || e.statut_upload === 'supprimee_youtube').length;
+  if (!count) return;
+  if (!confirm(t('confirm.purge_deleted_yt', { count }))) return;
+  try {
+    const r = await api('/api/vods/catalog/purge-deleted', { method: 'POST', body: '{}' });
+    toast(t('toasts.yt_purge_done', { count: r.purged_total || 0 }));
+    chargerCatalogVods();
+    rafraichirStatut();
+  } catch (e) { toast(e.message, 'err'); }
 }
 
 async function basculerSkipVodIndex(idx, skip) {

@@ -1364,12 +1364,19 @@ class WebUIContext:
                 if not isinstance(u, dict):
                     continue
                 fn = os.path.basename(str(u.get("fichier") or ""))
-                if not fn or fn in fusion:
+                if not fn:
+                    continue
+                if fn in fusion:
+                    if u.get("youtube_deleted") and not fusion[fn].get("youtube_deleted"):
+                        fusion[fn]["youtube_deleted"] = True
+                        fusion[fn]["youtube_deleted_at"] = str(u.get("youtube_deleted_at") or "")
+                        fusion[fn]["statut_upload"] = "supprimee_youtube"
                     continue
                 base = fn.rsplit(".", 1)[0].split("_", 3)
                 pref = f"{base[0]}_{base[1]}" if len(base) >= 4 else ""
                 ptf = base[2] if len(base) >= 4 else ""
                 nom = base[3] if len(base) >= 4 else ""
+                est_suppr = bool(u.get("youtube_deleted", False))
                 fusion[fn] = {
                     "fichier": fn,
                     "cle_unique": u.get("cle_unique") or (f"{nom}_{ptf}" if nom and ptf else ""),
@@ -1382,13 +1389,15 @@ class WebUIContext:
                     "prefixe_date": pref,
                     "type_capture": u.get("type_capture", ""),
                     "source_dl": u.get("source_dl", ""),
-                    "statut_upload": "uploade",
+                    "statut_upload": "supprimee_youtube" if est_suppr else "uploade",
                     "video_id": u.get("video_id", ""),
                     "url_youtube": u.get("url_youtube", ""),
                     "titre_youtube": u.get("titre", ""),
                     "chapitres_nb": int(u.get("chapitres_nb") or 0),
                     "visibilite": u.get("visibilite", ""),
                     "taille_mo": float(u.get("taille_mo") or 0.0),
+                    "youtube_deleted": est_suppr,
+                    "youtube_deleted_at": str(u.get("youtube_deleted_at") or ""),
                     "date_ajout": u.get("date", ""),
                     "date_upload": u.get("date", ""),
                 }
@@ -1400,6 +1409,185 @@ class WebUIContext:
             reverse=True,
         )
         return liste
+
+    def supprimer_entree_catalog_upload(self, fichier="", video_id=""):
+        """Removes an entry from vod_catalog.json and derniers_uploads (atomic + .bak, updates daemon memory if active)."""
+        if self.orch is not None and hasattr(self.orch, "supprimer_entree_catalog_upload"):
+            return self.orch.supprimer_entree_catalog_upload(fichier=fichier, video_id=video_id)
+
+        nom_f = os.path.basename(str(fichier or "").strip())
+        vid = str(video_id or "").strip()
+        if not nom_f and not vid:
+            raise ValueError("Missing filename or YouTube video_id.")
+
+        suppr_cat = 0
+        cat_data, _ = lire_json_avec_secours(self.fichier_vod_catalog, autoriser_backup=True, type_attendu=dict)
+        courant = dict(cat_data) if isinstance(cat_data, dict) else {}
+        cles_ret = [
+            k for k, e in courant.items()
+            if (nom_f and k == nom_f) or (vid and isinstance(e, dict) and str(e.get("video_id") or "").strip() == vid)
+        ]
+        for k in cles_ret:
+            courant.pop(k, None)
+        suppr_cat = len(cles_ret)
+        if suppr_cat > 0:
+            ecrire_json_atomique(self.fichier_vod_catalog, courant, garder_backup=True)
+
+        suppr_rec = 0
+        etat_data, _ = lire_json_avec_secours(self.fichier_state, autoriser_backup=True, type_attendu=dict)
+        if isinstance(etat_data, dict) and isinstance(etat_data.get("derniers_uploads"), list):
+            avant = len(etat_data["derniers_uploads"])
+            etat_data["derniers_uploads"] = [
+                u for u in etat_data["derniers_uploads"]
+                if not (
+                    isinstance(u, dict)
+                    and (
+                        (nom_f and os.path.basename(str(u.get("fichier") or "")) == nom_f)
+                        or (vid and str(u.get("video_id") or "").strip() == vid)
+                    )
+                )
+            ]
+            suppr_rec = avant - len(etat_data["derniers_uploads"])
+            if suppr_rec > 0:
+                ecrire_json_atomique(self.fichier_state, etat_data, garder_backup=True)
+
+        return {
+            "ok": True,
+            "trouve": (suppr_cat + suppr_rec) > 0,
+            "removed_catalog": suppr_cat,
+            "removed_recent": suppr_rec,
+            "fichier": nom_f,
+            "video_id": vid,
+        }
+
+    def purger_entrees_supprimees_youtube(self):
+        """Purges all entries flagged as deleted on YouTube from vod_catalog.json and derniers_uploads."""
+        if self.orch is not None and hasattr(self.orch, "purger_entrees_supprimees_youtube"):
+            return self.orch.purger_entrees_supprimees_youtube()
+
+        purges_cat = 0
+        cat_data, _ = lire_json_avec_secours(self.fichier_vod_catalog, autoriser_backup=True, type_attendu=dict)
+        courant = dict(cat_data) if isinstance(cat_data, dict) else {}
+        cles_suppr = [
+            k for k, e in courant.items()
+            if isinstance(e, dict) and (e.get("youtube_deleted") or e.get("statut_upload") == "supprimee_youtube")
+        ]
+        for k in cles_suppr:
+            courant.pop(k, None)
+        purges_cat = len(cles_suppr)
+        if purges_cat > 0:
+            ecrire_json_atomique(self.fichier_vod_catalog, courant, garder_backup=True)
+
+        purges_rec = 0
+        etat_data, _ = lire_json_avec_secours(self.fichier_state, autoriser_backup=True, type_attendu=dict)
+        if isinstance(etat_data, dict) and isinstance(etat_data.get("derniers_uploads"), list):
+            avant = len(etat_data["derniers_uploads"])
+            etat_data["derniers_uploads"] = [
+                u for u in etat_data["derniers_uploads"]
+                if not (isinstance(u, dict) and u.get("youtube_deleted"))
+            ]
+            purges_rec = avant - len(etat_data["derniers_uploads"])
+            if purges_rec > 0:
+                ecrire_json_atomique(self.fichier_state, etat_data, garder_backup=True)
+
+        return {
+            "ok": True,
+            "purged_catalog": purges_cat,
+            "purged_recent": purges_rec,
+            "purged_total": max(purges_cat, purges_rec),
+        }
+
+    def synchroniser_statut_youtube(self, youtube_client=None):
+        """Checks local YouTube IDs in batches of 50 via OAuth YouTube Data API v3 without modifying state on error."""
+        if self.orch is not None and hasattr(self.orch, "synchroniser_statut_youtube"):
+            return self.orch.synchroniser_statut_youtube(youtube_client=youtube_client)
+
+        import orchestrateur as _orch_mod
+        cat_data, _ = lire_json_avec_secours(self.fichier_vod_catalog, autoriser_backup=True, type_attendu=dict)
+        courant = dict(cat_data) if isinstance(cat_data, dict) else {}
+        etat_data, _ = lire_json_avec_secours(self.fichier_state, autoriser_backup=True, type_attendu=dict)
+        recents = list((etat_data or {}).get("derniers_uploads") or []) if isinstance(etat_data, dict) else []
+
+        tous_ids = []
+        for e in courant.values():
+            if isinstance(e, dict) and e.get("video_id"):
+                tous_ids.append(str(e["video_id"]).strip())
+        for u in recents:
+            if isinstance(u, dict) and u.get("video_id"):
+                tous_ids.append(str(u["video_id"]).strip())
+
+        token_path = os.path.join(self.dir_secrets, "yt_chapters_token.json")
+        res_api = _orch_mod.verifier_ids_youtube_en_lot(
+            tous_ids,
+            youtube_client=youtube_client,
+            fichier_token=token_path,
+            quota_source="web_ui",
+        )
+        if res_api["checked"] == 0:
+            return {
+                "ok": True,
+                "checked": 0,
+                "batches": 0,
+                "existing": 0,
+                "deleted": 0,
+                "deleted_ids": [],
+                "updated_catalog": 0,
+                "updated_recent": 0,
+            }
+
+        exist_set = set(res_api["existing_ids"])
+        del_set = set(res_api["deleted_ids"])
+        horodatage = datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+        mod_cat = 0
+        for e in courant.values():
+            if not isinstance(e, dict):
+                continue
+            vid = str(e.get("video_id") or "").strip()
+            if not vid:
+                continue
+            if vid in del_set and (not e.get("youtube_deleted") or e.get("statut_upload") != "supprimee_youtube"):
+                e["youtube_deleted"] = True
+                e["youtube_deleted_at"] = e.get("youtube_deleted_at") or horodatage
+                e["statut_upload"] = "supprimee_youtube"
+                mod_cat += 1
+            elif vid in exist_set and (e.get("youtube_deleted") or e.get("statut_upload") == "supprimee_youtube"):
+                e["youtube_deleted"] = False
+                e["youtube_deleted_at"] = ""
+                e["statut_upload"] = "uploade"
+                mod_cat += 1
+        if mod_cat > 0:
+            ecrire_json_atomique(self.fichier_vod_catalog, courant, garder_backup=True)
+
+        mod_rec = 0
+        if isinstance(etat_data, dict) and isinstance(etat_data.get("derniers_uploads"), list):
+            for u in etat_data["derniers_uploads"]:
+                if not isinstance(u, dict):
+                    continue
+                vid = str(u.get("video_id") or "").strip()
+                if not vid:
+                    continue
+                if vid in del_set and not u.get("youtube_deleted"):
+                    u["youtube_deleted"] = True
+                    u["youtube_deleted_at"] = horodatage
+                    mod_rec += 1
+                elif vid in exist_set and u.get("youtube_deleted"):
+                    u["youtube_deleted"] = False
+                    u["youtube_deleted_at"] = ""
+                    mod_rec += 1
+            if mod_rec > 0:
+                ecrire_json_atomique(self.fichier_state, etat_data, garder_backup=True)
+
+        return {
+            "ok": True,
+            "checked": res_api["checked"],
+            "batches": res_api["batches"],
+            "existing": len(res_api["existing_ids"]),
+            "deleted": len(res_api["deleted_ids"]),
+            "deleted_ids": res_api["deleted_ids"],
+            "updated_catalog": mod_cat,
+            "updated_recent": mod_rec,
+        }
 
     def lire_sources_twitch(self):
         from twitch_recovery import normaliser_sources_twitch, TYPES_SOURCES_TWITCH
@@ -2000,6 +2188,34 @@ def _creer_handler(ctx: WebUIContext):
                     self._envoyer_json(res_h)
                 except Exception as e:
                     self._envoyer_json({"error": str(e)}, status=HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/vods/catalog/remove":
+                try:
+                    res_rm = ctx.supprimer_entree_catalog_upload(
+                        fichier=body.get("fichier", ""),
+                        video_id=body.get("video_id", ""),
+                    )
+                    self._envoyer_json(res_rm)
+                except Exception as e:
+                    self._envoyer_json({"error": str(e)}, status=HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/vods/catalog/purge-deleted":
+                try:
+                    res_pg = ctx.purger_entrees_supprimees_youtube()
+                    self._envoyer_json(res_pg)
+                except Exception as e:
+                    self._envoyer_json({"error": str(e)}, status=HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/vods/sync-youtube":
+                try:
+                    res_sy = ctx.synchroniser_statut_youtube()
+                    self._envoyer_json(res_sy)
+                except Exception as e:
+                    logger.warning(f"[Web UI] YouTube Sync failed (no local state modified): {e}")
+                    self._envoyer_json({"ok": False, "error": str(e)}, status=HTTPStatus.BAD_REQUEST)
                 return
 
             if path == "/api/ocr/restore-description":
