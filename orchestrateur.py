@@ -36,15 +36,20 @@ from vod_common import (
     verifier_permissions_secrets,
 )
 from process_runner import (
+    MoniteurDisqueProgression,
     ProcessRegistry,
     executer_commande_streamee,
     extraire_playlists_youtubeuploader,
     extraire_video_id_youtubeuploader,
+    normaliser_progression_pipeline,
+    parser_progression_cvdv2,
     parser_progression_ffmpeg,
     parser_progression_ytdlp,
+    parser_progression_ytdlp_detaillee,
     parser_progression_youtubeuploader,
     tuer_arbre_processus,
 )
+from pipeline_tracker import PipelineTracker
 
 try:
     from ow2_chapters import (
@@ -564,6 +569,7 @@ _cache_vod_catalog = {}
 _file_rattrapage_cible = []        # Liste de {"cle_unique": str, "vod": dict} en attente de rattrapage manuel
 _rattrapage_cible_actif = None     # Dict de la VOD en cours de rattrapage manuel (pour Web UI)
 _thread_rattrapage_cible = None
+pipeline_tracker = PipelineTracker()
 
 
 def lire_historique():
@@ -1470,6 +1476,7 @@ def sauvegarder_etat():
             "twitch_recovery_misses": {k: dict(v) for k, v in twitch_recovery_misses.items()},
             "derniers_uploads": [dict(u) for u in derniers_uploads[-30:]],
             "uploads_en_pause": bool(uploads_en_pause),
+            "pipeline_history": pipeline_tracker.export_history_for_state(),
         }
         try:
             ecrire_json_atomique(FICHIER_STATE, etat, garder_backup=True)
@@ -1511,6 +1518,19 @@ def obtenir_snapshot_statut():
             meta["debit_mbps"] = debit_mbps
             meta["duree_ecoulee_sec"] = duree_ecoulee
             recs[cle] = meta
+
+            jid_rec = pipeline_tracker.find_by_cle_recording(cle)
+            if jid_rec:
+                pipeline_tracker.update_progress(
+                    jid_rec,
+                    "recording",
+                    percent=None,
+                    speed=f"{debit_mbps:.2f} Mbps" if debit_mbps > 0 else "",
+                    downloaded_bytes=taille,
+                    total_bytes=None,
+                    eta_sec=None,
+                    indeterminate=True,
+                )
 
         # Nettoie les anciennes clés de mesure débit
         for k_old in list(_mesures_debit_rec.keys()):
@@ -1573,7 +1593,11 @@ def obtenir_snapshot_statut():
             "actif": dict(_rattrapage_cible_actif) if _rattrapage_cible_actif else None,
             "en_attente": len(_file_rattrapage_cible),
         },
+        "pipeline_jobs": pipeline_tracker.export_snapshot(now=maintenant),
     }
+
+
+exporter_etat_memoire = obtenir_snapshot_statut
 
 
 def definir_pause_uploads(en_pause):
@@ -1872,6 +1896,8 @@ def charger_etat_au_demarrage():
             if isinstance(raw_recent, list):
                 derniers_uploads.extend([u for u in raw_recent if isinstance(u, dict)][-30:])
 
+            pipeline_tracker.load_history_from_state(etat.get("pipeline_history", []))
+
             failed_retries.clear()
             raw_retries = etat.get("failed_retries", {})
             if isinstance(raw_retries, dict):
@@ -1936,6 +1962,8 @@ def charger_etat_au_demarrage():
                         "twitch_started_timestamp": meta.get("twitch_started_timestamp", 0.0),
                     })
                     fichiers_deja_en_attente.add(fichier_valide)
+
+            pipeline_tracker.reconcile_waiting_sessions(en_attente_vod)
 
         sauvegarder_etat()
         with lock_state:
@@ -2616,7 +2644,7 @@ def vod_correspond_a_session(vod, debut_ts, heure_fin, duree_locale, twitch_broa
         return (debut_ts - 600) <= ts <= fenetre_max
 
 
-def telecharger_vod_isolee(plateforme, url_vod, dossier_cible, task_id=None, meta_dl=None):
+def telecharger_vod_isolee(plateforme, url_vod, dossier_cible, task_id=None, meta_dl=None, on_progress=None):
     """
     Télécharge une VOD publique dans un dossier vide dédié (CvDv2 pour CHZZK, yt-dlp pour Twitch)
     via exécution streamée avec timeouts, annulation propre et télémétrie temps réel.
@@ -2627,59 +2655,93 @@ def telecharger_vod_isolee(plateforme, url_vod, dossier_cible, task_id=None, met
     info_base.setdefault("plateforme", plateforme)
     info_base.setdefault("outil", "CvDv2" if plateforme == "chzzk" else "yt-dlp")
     info_base["debut_ts"] = time.time()
-    info_base.setdefault("pct", 0.0)
+    info_base.setdefault("pct", None)
 
     with lock_state:
         telechargements_actifs[cle_tache] = info_base
 
-    def _on_line_dl(ligne):
-        prog = parser_progression_ytdlp(ligne)
+    prog_state = {"seen_stdout": False}
+
+    def _dispatch_progress(prog, from_stdout=True):
+        if not prog:
+            return
+        if from_stdout:
+            prog_state["seen_stdout"] = True
+        with lock_state:
+            if cle_tache in telechargements_actifs:
+                telechargements_actifs[cle_tache].update(prog)
+        if on_progress is not None:
+            try:
+                on_progress(prog)
+            except Exception as e:
+                logger.debug(f"[DL] on_progress callback error ({cle_tache}): {e}")
+
+    def _on_line_ytdlp(ligne):
+        prog = parser_progression_ytdlp_detaillee(ligne)
         if prog:
-            with lock_state:
-                if cle_tache in telechargements_actifs:
-                    telechargements_actifs[cle_tache].update(prog)
+            _dispatch_progress({"outil": "yt-dlp", **prog}, from_stdout=True)
+
+    def _on_line_cvdv2(ligne):
+        prog = parser_progression_cvdv2(ligne)
+        if prog:
+            _dispatch_progress({"outil": "CvDv2", **prog}, from_stdout=True)
+
+    def _on_disk_fallback(prog):
+        _dispatch_progress({"outil": info_base["outil"], **prog}, from_stdout=False)
 
     try:
-        if plateforme == "chzzk":
-            script_cvdv2 = os.path.join(CVDV2_DIR, "scripts", "headless_download.py")
-            cmd = [sys.executable, script_cvdv2, url_vod, "--output", dossier_cible]
-            res = executer_commande_streamee(
-                cmd,
-                timeout_global=TIMEOUT_DL_GLOBAL,
-                timeout_inactivite=TIMEOUT_DL_INACTIVITE,
-                stop_event=stop_event,
-                registry=process_registry,
-                label=f"cvdv2-{cle_tache}",
-            )
-            if res.returncode != 0:
-                logger.warning(
-                    f"CvDv2 exited with code {res.returncode} (stop={res.raison_arret}) "
-                    f"for {url_vod} | Details: {res.sortie_extrait}"
+        with MoniteurDisqueProgression(
+            dossier_cible,
+            _on_disk_fallback,
+            has_structured_progress=lambda: prog_state["seen_stdout"],
+            interval=1.5,
+        ):
+            if plateforme == "chzzk":
+                script_cvdv2 = os.path.join(CVDV2_DIR, "scripts", "headless_download.py")
+                cmd = [sys.executable, "-u", script_cvdv2, url_vod, "--output", dossier_cible]
+                env_cvdv2 = os.environ.copy()
+                env_cvdv2["PYTHONUNBUFFERED"] = "1"
+                env_cvdv2["PYTHONUTF8"] = "1"
+                env_cvdv2["PYTHONIOENCODING"] = "utf-8"
+                res = executer_commande_streamee(
+                    cmd,
+                    env=env_cvdv2,
+                    on_line=_on_line_cvdv2,
+                    timeout_global=TIMEOUT_DL_GLOBAL,
+                    timeout_inactivite=TIMEOUT_DL_INACTIVITE,
+                    stop_event=stop_event,
+                    registry=process_registry,
+                    label=f"cvdv2-{cle_tache}",
                 )
-                return None
-        else:
-            sortie_tpl = os.path.join(dossier_cible, "%(id)s.%(ext)s")
-            cmd = [
-                "yt-dlp", "--no-warnings", "--no-part", "--newline",
-                "--concurrent-fragments", "5",
-                "--merge-output-format", "mp4",
-                "-o", sortie_tpl, "--", url_vod
-            ]
-            res = executer_commande_streamee(
-                cmd,
-                on_line=_on_line_dl,
-                timeout_global=TIMEOUT_DL_GLOBAL,
-                timeout_inactivite=TIMEOUT_DL_INACTIVITE,
-                stop_event=stop_event,
-                registry=process_registry,
-                label=f"yt-dlp-vod-{cle_tache}",
-            )
-            if res.returncode != 0:
-                logger.warning(
-                    f"yt-dlp VOD exited with code {res.returncode} (stop={res.raison_arret}) "
-                    f"for {url_vod} | Details: {res.sortie_extrait}"
+                if res.returncode != 0:
+                    logger.warning(
+                        f"CvDv2 exited with code {res.returncode} (stop={res.raison_arret}) "
+                        f"for {url_vod} | Details: {res.sortie_extrait}"
+                    )
+                    return None
+            else:
+                sortie_tpl = os.path.join(dossier_cible, "%(id)s.%(ext)s")
+                cmd = [
+                    "yt-dlp", "--no-warnings", "--no-part", "--progress", "--newline",
+                    "--concurrent-fragments", "5",
+                    "--merge-output-format", "mp4",
+                    "-o", sortie_tpl, "--", url_vod
+                ]
+                res = executer_commande_streamee(
+                    cmd,
+                    on_line=_on_line_ytdlp,
+                    timeout_global=TIMEOUT_DL_GLOBAL,
+                    timeout_inactivite=TIMEOUT_DL_INACTIVITE,
+                    stop_event=stop_event,
+                    registry=process_registry,
+                    label=f"yt-dlp-vod-{cle_tache}",
                 )
-                return None
+                if res.returncode != 0:
+                    logger.warning(
+                        f"yt-dlp VOD exited with code {res.returncode} (stop={res.raison_arret}) "
+                        f"for {url_vod} | Details: {res.sortie_extrait}"
+                    )
+                    return None
 
         fichiers = [
             os.path.join(dossier_cible, f)
@@ -2726,7 +2788,7 @@ def generer_liste_concat_ffmpeg(segments, chemin_liste):
         f.write("\n".join(lignes) + "\n")
 
 
-def fusionner_segments_ffmpeg(segments, destination_tmp, label="ffmpeg-concat"):
+def fusionner_segments_ffmpeg(segments, destination_tmp, label="ffmpeg-concat", on_progress=None, total_duration_sec=None):
     """
     Fusion lossless (concat demuxer, -c copy) des segments vers `destination_tmp` (mp4).
     Retourne True si la fusion réussit. Ne supprime jamais les segments (laissé à l'appelant).
@@ -2735,6 +2797,16 @@ def fusionner_segments_ffmpeg(segments, destination_tmp, label="ffmpeg-concat"):
     chemin_liste = os.path.join(
         DIR_TEMP_DOWNLOADS, f"concat_{os.getpid()}_{threading.get_ident()}_{int(time.time() * 1000)}.txt"
     )
+    prog_state = {"seen_stdout": False}
+
+    def _on_line_ff(ligne):
+        if on_progress is None:
+            return
+        prog = parser_progression_ffmpeg(ligne, total_duration_sec=total_duration_sec)
+        if prog:
+            prog_state["seen_stdout"] = True
+            on_progress(prog)
+
     try:
         generer_liste_concat_ffmpeg(segments, chemin_liste)
         cmd = [
@@ -2742,14 +2814,31 @@ def fusionner_segments_ffmpeg(segments, destination_tmp, label="ffmpeg-concat"):
             "-f", "concat", "-safe", "0", "-i", chemin_liste,
             "-c", "copy", "-fflags", "+genpts", "-f", "mp4", destination_tmp,
         ]
-        res = executer_commande_streamee(
-            cmd,
-            timeout_global=3600,
-            timeout_inactivite=180,
-            stop_event=stop_event,
-            registry=process_registry,
-            label=label,
-        )
+        if on_progress is not None:
+            with MoniteurDisqueProgression(
+                destination_tmp,
+                on_progress,
+                has_structured_progress=lambda: prog_state["seen_stdout"],
+                interval=1.5,
+            ):
+                res = executer_commande_streamee(
+                    cmd,
+                    on_line=_on_line_ff,
+                    timeout_global=3600,
+                    timeout_inactivite=180,
+                    stop_event=stop_event,
+                    registry=process_registry,
+                    label=label,
+                )
+        else:
+            res = executer_commande_streamee(
+                cmd,
+                timeout_global=3600,
+                timeout_inactivite=180,
+                stop_event=stop_event,
+                registry=process_registry,
+                label=label,
+            )
         ok = res.returncode == 0 and os.path.exists(destination_tmp) and os.path.getsize(destination_tmp) > 1024
         if not ok:
             logger.error(
@@ -2805,7 +2894,28 @@ def worker_traitement_post_live(session):
     traitement_termine = False
     verification_anticipee_reportee = False
 
+    jid_pl = pipeline_tracker.find_by_session(session_id)
+    if not jid_pl:
+        jid_pl = pipeline_tracker.create_job(
+            kind="live_clean_vod",
+            streamer=nom,
+            cle_unique=cle_unique,
+            plateforme=ptf,
+            title=str(session.get("titre_live") or session.get("prefixe_date") or ""),
+            session_id=session_id,
+            started_at=debut_ts or time.time(),
+        )
+        pipeline_tracker.complete_step(jid_pl, "recording", detail="Local recording", now=heure_fin or time.time())
+        pipeline_tracker.start_step(jid_pl, "waiting_vod", detail=str(session.get("prefixe_date") or ""), now=heure_fin or time.time())
+
+    def _emit_pl_progress(step_key, prog):
+        norm = normaliser_progression_pipeline(prog)
+        if norm:
+            pipeline_tracker.update_progress(jid_pl, step_key, **norm)
+
     try:
+        pipeline_tracker.complete_step(jid_pl, "waiting_vod")
+        pipeline_tracker.start_step(jid_pl, "vod_check", detail=f"Checking {ptf.upper()} VODs")
         logger.info(f"[Post-Live] Checking official VOD for {cle_unique} (session {session_id})...")
         duree_locale = obtenir_duree_locale(fichier_local) if os.path.exists(fichier_local) else 0.0
         hist_set = set(lire_historique())
@@ -2831,6 +2941,18 @@ def worker_traitement_post_live(session):
                 ids_a_archiver.append(chzzk_live_key)
 
         remplacement_reussi = False
+        dl_task_rec_key = f"postlive_rec_{session_id}"
+
+        def _on_prog_pl_recovery(prog):
+            with lock_state:
+                ent = telechargements_actifs.setdefault(dl_task_rec_key, {
+                    "type": "postlive",
+                    "cle_unique": cle_unique,
+                    "source": "CloudFront / VodRecovery",
+                    "debut_ts": time.time(),
+                })
+                ent.update(prog)
+            _emit_pl_progress("download", prog)
 
         # 1. Standard public VOD download
         if vod_valide:
@@ -2840,6 +2962,14 @@ def worker_traitement_post_live(session):
             vod_live_id = str(
                 vod_valide.get("live_id") or vod_valide.get("stream_id") or vod_valide.get("broadcast_id") or live_id or ""
             ).strip()
+            src_pub = "CHZZK" if ptf == "chzzk" else "Twitch public"
+            pipeline_tracker.update_meta(
+                jid_pl,
+                vod_id=str(vod_valide["id"]),
+                title=str(vod_valide.get("title") or session.get("prefixe_date") or ""),
+            )
+            pipeline_tracker.complete_step(jid_pl, "vod_check", detail=f"VOD {vod_valide['id']} ({src_pub})")
+            pipeline_tracker.start_step(jid_pl, "download", detail=src_pub)
             logger.info(f"[Post-Live] Official VOD found ({vod_valide['id']}) for {cle_unique}. Downloading...")
             fichier_dl = telecharger_vod_isolee(
                 ptf,
@@ -2847,11 +2977,14 @@ def worker_traitement_post_live(session):
                 dossier_iso,
                 task_id=f"postlive_{session_id}",
                 meta_dl={"type": "postlive", "cle_unique": cle_unique, "vod_id": vod_valide["id"], "source": "public"},
+                on_progress=lambda prog: _emit_pl_progress("download", prog),
             )
             if fichier_dl and os.path.getsize(fichier_dl) > 1024:
                 dest_reelle = deplacer_vers_queue_atomique(fichier_dl, fichier_queue_final)
                 ajouter_historique_multiple(ids_a_archiver)
                 taille_dl_mo = round(os.path.getsize(dest_reelle) / (1024 * 1024), 1)
+                pipeline_tracker.complete_step(jid_pl, "download", detail=f"{src_pub} · {taille_dl_mo:.1f} MB")
+                pipeline_tracker.bind_filename(jid_pl, os.path.basename(dest_reelle))
                 enregistrer_entree_vod_catalog(
                     os.path.basename(dest_reelle),
                     cle_unique=cle_unique,
@@ -2868,7 +3001,7 @@ def worker_traitement_post_live(session):
                     url_originale=vod_valide.get("url", ""),
                     prefixe_date=session.get("prefixe_date", ""),
                     type_capture="vod_propre",
-                    source_dl="CHZZK" if ptf == "chzzk" else "Twitch public",
+                    source_dl=src_pub,
                     statut_upload="en_file",
                     taille_mo=taille_dl_mo,
                 )
@@ -2886,23 +3019,31 @@ def worker_traitement_post_live(session):
                     f"[Post-Live] yt-dlp failed on public Twitch VOD ({vod_valide['id']}, sub-only?). "
                     f"Attempting CloudFront / VodRecovery fallback..."
                 )
+                pipeline_tracker.start_step(jid_pl, "download", detail="CloudFront / VodRecovery", auto_close_previous=False)
                 shutil.rmtree(dossier_iso, ignore_errors=True)
                 bid_cible = twitch_bid or vod_valide.get("broadcast_id", "")
                 ts_cible = twitch_started_ts or float(vod_valide.get("timestamp", 0.0))
-                fichier_rec, _ = twitch_recovery.recuperer_et_telecharger_vod(
-                    login=login_twitch,
-                    dossier_cible=dossier_iso,
-                    broadcast_id=bid_cible,
-                    start_timestamp=ts_cible,
-                    url_fallback_cli=vod_valide["url"],
-                    duree_min_attendue=max(0.0, duree_locale - 300),
-                    stop_event=stop_event,
-                    registry=process_registry,
-                )
+                try:
+                    fichier_rec, _ = twitch_recovery.recuperer_et_telecharger_vod(
+                        login=login_twitch,
+                        dossier_cible=dossier_iso,
+                        broadcast_id=bid_cible,
+                        start_timestamp=ts_cible,
+                        url_fallback_cli=vod_valide["url"],
+                        duree_min_attendue=max(0.0, duree_locale - 300),
+                        stop_event=stop_event,
+                        on_progress=_on_prog_pl_recovery,
+                        registry=process_registry,
+                    )
+                finally:
+                    with lock_state:
+                        telechargements_actifs.pop(dl_task_rec_key, None)
                 if fichier_rec and os.path.getsize(fichier_rec) > 1024:
                     dest_reelle = deplacer_vers_queue_atomique(fichier_rec, fichier_queue_final)
                     ajouter_historique_multiple(ids_a_archiver)
                     taille_rec_mo = round(os.path.getsize(dest_reelle) / (1024 * 1024), 1)
+                    pipeline_tracker.complete_step(jid_pl, "download", detail=f"CloudFront / VodRecovery · {taille_rec_mo:.1f} MB")
+                    pipeline_tracker.bind_filename(jid_pl, os.path.basename(dest_reelle))
                     enregistrer_entree_vod_catalog(
                         os.path.basename(dest_reelle),
                         cle_unique=cle_unique,
@@ -2938,22 +3079,31 @@ def worker_traitement_post_live(session):
                 f"[Post-Live] No public VOD for {cle_unique}. "
                 f"Attempting direct CloudFront recovery (broadcast_id={twitch_bid})..."
             )
+            pipeline_tracker.complete_step(jid_pl, "vod_check", detail=f"Hidden VOD check ({twitch_bid})")
+            pipeline_tracker.start_step(jid_pl, "download", detail="CloudFront (Helix)")
             shutil.rmtree(dossier_iso, ignore_errors=True)
             url_tt = f"https://twitchtracker.com/{login_twitch}/streams/{twitch_bid}"
-            fichier_rec, _ = twitch_recovery.recuperer_et_telecharger_vod(
-                login=login_twitch,
-                dossier_cible=dossier_iso,
-                broadcast_id=twitch_bid,
-                start_timestamp=twitch_started_ts,
-                url_fallback_cli=url_tt,
-                duree_min_attendue=max(0.0, duree_locale - 300),
-                stop_event=stop_event,
-                registry=process_registry,
-            )
+            try:
+                fichier_rec, _ = twitch_recovery.recuperer_et_telecharger_vod(
+                    login=login_twitch,
+                    dossier_cible=dossier_iso,
+                    broadcast_id=twitch_bid,
+                    start_timestamp=twitch_started_ts,
+                    url_fallback_cli=url_tt,
+                    duree_min_attendue=max(0.0, duree_locale - 300),
+                    stop_event=stop_event,
+                    on_progress=_on_prog_pl_recovery,
+                    registry=process_registry,
+                )
+            finally:
+                with lock_state:
+                    telechargements_actifs.pop(dl_task_rec_key, None)
             if fichier_rec and os.path.getsize(fichier_rec) > 1024:
                 dest_reelle = deplacer_vers_queue_atomique(fichier_rec, fichier_queue_final)
                 ajouter_historique_multiple(ids_a_archiver)
                 taille_rec_mo = round(os.path.getsize(dest_reelle) / (1024 * 1024), 1)
+                pipeline_tracker.complete_step(jid_pl, "download", detail=f"CloudFront (Helix) · {taille_rec_mo:.1f} MB")
+                pipeline_tracker.bind_filename(jid_pl, os.path.basename(dest_reelle))
                 enregistrer_entree_vod_catalog(
                     os.path.basename(dest_reelle),
                     cle_unique=cle_unique,
@@ -2991,6 +3141,19 @@ def worker_traitement_post_live(session):
                     f"duplicate already covered by Clean VOD {couverture['vod_id']} ({couverture['raison']}). "
                     f"Deleting redundant local file(s)."
                 )
+                pipeline_tracker.complete_step(
+                    jid_pl,
+                    "vod_check",
+                    detail=f"Duplicate covered by VOD {couverture['vod_id']} ({couverture['raison']})",
+                )
+                pipeline_tracker.finish_job(
+                    jid_pl,
+                    status="cancelled",
+                    outcome="duplicate_cancelled",
+                    detail=f"Duplicate covered by VOD {couverture['vod_id']}",
+                    skip_remaining=True,
+                    skip_detail="Duplicate cancelled",
+                )
                 tous_fichiers = list(segments)
                 if fichier_local and fichier_local not in tous_fichiers:
                     tous_fichiers.append(fichier_local)
@@ -3006,6 +3169,13 @@ def worker_traitement_post_live(session):
             and (time.time() - heure_fin) < (HEURES_ATTENTE * 3600)
         ):
             verification_anticipee_reportee = True
+            pipeline_tracker.complete_step(jid_pl, "vod_check", detail="Not available yet (early check)")
+            pipeline_tracker.start_step(
+                jid_pl,
+                "waiting_vod",
+                detail=f"Waiting for VOD · {session.get('prefixe_date', '')}",
+                auto_close_previous=False,
+            )
             logger.info(
                 f"[Post-Live] Early manual check for {cle_unique} (session {session_id}): "
                 f"official VOD not available yet and waiting delay ({HEURES_ATTENTE:g}h) has not expired. "
@@ -3014,6 +3184,10 @@ def worker_traitement_post_live(session):
 
         if not remplacement_reussi and not verification_anticipee_reportee and not stop_event.is_set():
             logger.info(f"[Post-Live] VOD unavailable or download failed for {cle_unique}. Remuxing local backup...")
+            pipeline_tracker.switch_to_fallback(
+                jid_pl,
+                vod_check_detail="VOD unavailable" if not vod_valide else "VOD download failed (fallback)",
+            )
             remux_reussi = False
             segments_presents = [p for p in segments if os.path.exists(p)]
             if segments_presents or os.path.exists(fichier_local):
@@ -3021,9 +3195,15 @@ def worker_traitement_post_live(session):
                 tmp_remux = f"{dest_remux}.tmp.{os.getpid()}.{threading.get_ident()}"
                 fusion_reussie = False
                 source_label = "Remuxed local backup (.ts)"
+                duree_remux_totale = duree_locale if duree_locale and duree_locale > 0 else max(0.0, heure_fin - debut_ts)
                 if len(segments_presents) > 1:
+                    pipeline_tracker.start_step(jid_pl, "ffmpeg_remux", detail=f"Merging {len(segments_presents)} segments")
                     fusion_reussie = fusionner_segments_ffmpeg(
-                        segments_presents, tmp_remux, label=f"ffmpeg-concat-{cle_unique}"
+                        segments_presents,
+                        tmp_remux,
+                        label=f"ffmpeg-concat-{cle_unique}",
+                        on_progress=lambda prog: _emit_pl_progress("ffmpeg_remux", prog),
+                        total_duration_sec=duree_remux_totale if duree_remux_totale > 0 else None,
                     )
                     if fusion_reussie:
                         source_label = f"Merged local segments ({len(segments_presents)})"
@@ -3038,19 +3218,38 @@ def worker_traitement_post_live(session):
                 if fusion_reussie:
                     ok_remux = True
                 else:
+                    pipeline_tracker.start_step(jid_pl, "ffmpeg_remux", detail=f"Remuxing {os.path.basename(fichier_local)}")
                     cmd_remux = [
                         "ffmpeg", "-y", "-hide_banner", "-loglevel", "warning", "-stats",
                         "-i", fichier_local,
                         "-c", "copy", "-f", "mp4", tmp_remux
                     ]
-                    res = executer_commande_streamee(
-                        cmd_remux,
-                        timeout_global=3600,
-                        timeout_inactivite=180,
-                        stop_event=stop_event,
-                        registry=process_registry,
-                        label=f"ffmpeg-remux-{cle_unique}",
-                    )
+                    remux_prog_state = {"seen_stdout": False}
+
+                    def _on_line_remux(ligne):
+                        prog = parser_progression_ffmpeg(
+                            ligne,
+                            total_duration_sec=duree_remux_totale if duree_remux_totale > 0 else None,
+                        )
+                        if prog:
+                            remux_prog_state["seen_stdout"] = True
+                            _emit_pl_progress("ffmpeg_remux", prog)
+
+                    with MoniteurDisqueProgression(
+                        tmp_remux,
+                        lambda prog: _emit_pl_progress("ffmpeg_remux", prog),
+                        has_structured_progress=lambda: remux_prog_state["seen_stdout"],
+                        interval=1.5,
+                    ):
+                        res = executer_commande_streamee(
+                            cmd_remux,
+                            on_line=_on_line_remux,
+                            timeout_global=3600,
+                            timeout_inactivite=180,
+                            stop_event=stop_event,
+                            registry=process_registry,
+                            label=f"ffmpeg-remux-{cle_unique}",
+                        )
                     ok_remux = (
                         res.returncode == 0 and os.path.exists(tmp_remux) and os.path.getsize(tmp_remux) > 1024
                     )
@@ -3067,6 +3266,8 @@ def worker_traitement_post_live(session):
                         os.remove(fichier_local)
                     remux_reussi = True
                     taille_rmx_mo = round(os.path.getsize(dest_remux) / (1024 * 1024), 1)
+                    pipeline_tracker.complete_step(jid_pl, "ffmpeg_remux", detail=f"{source_label} · {taille_rmx_mo:.1f} MB")
+                    pipeline_tracker.bind_filename(jid_pl, os.path.basename(dest_remux))
                     enregistrer_entree_vod_catalog(
                         os.path.basename(dest_remux),
                         cle_unique=cle_unique,
@@ -3093,10 +3294,27 @@ def worker_traitement_post_live(session):
                         taille_mo=taille_rmx_mo,
                         source=source_label,
                     )
-                elif os.path.exists(tmp_remux):
-                    os.remove(tmp_remux)
+                else:
+                    if os.path.exists(tmp_remux):
+                        os.remove(tmp_remux)
+                    pipeline_tracker.fail_step(jid_pl, "ffmpeg_remux", detail="FFmpeg remux failed")
+                    pipeline_tracker.finish_job(
+                        jid_pl,
+                        status="error",
+                        outcome="error",
+                        detail="FFmpeg remux failed",
+                        skip_remaining=True,
+                    )
             else:
                 logger.error(f"[Post-Live] Local backup file not found: {fichier_local}")
+                pipeline_tracker.fail_step(jid_pl, "ffmpeg_remux", detail="Local backup file not found")
+                pipeline_tracker.finish_job(
+                    jid_pl,
+                    status="error",
+                    outcome="error",
+                    detail="Local backup file not found",
+                    skip_remaining=True,
+                )
 
             if remux_reussi and ids_a_archiver:
                 ajouter_historique_multiple(ids_a_archiver)
@@ -3140,6 +3358,13 @@ def worker_traitement_post_live(session):
                                 f"[Post-Live] Session {session_id} abandoned after 3 unexpected errors "
                                 f"(local file preserved: {fichier_local})."
                             )
+                            pipeline_tracker.finish_job(
+                                jid_pl,
+                                status="error",
+                                outcome="abandoned",
+                                detail="Abandoned after 3 post-live errors",
+                                skip_remaining=True,
+                            )
                     else:
                         nouvelle_liste.append(s)
                 en_attente_vod[:] = nouvelle_liste
@@ -3153,7 +3378,14 @@ def _telecharger_et_enfiler_vod_rattrapage(cle_unique, streamer, vod, hist_set=N
     la déplace atomiquement vers `upload_queue` et met à jour `historique_vods.json`.
     Retourne True en cas de succès.
     """
+    pipeline_job_id = vod.get("_pipeline_job_id") if isinstance(vod, dict) else None
     if not espace_disque_suffisant(DISQUE_SEUIL_MIN_RATTRAPAGE, contexte=f"catch-up {cle_unique}"):
+        if pipeline_job_id:
+            pipeline_tracker.fail_step(pipeline_job_id, "queued", detail="Insufficient disk space")
+            pipeline_tracker.finish_job(
+                pipeline_job_id, status="error", outcome="error", detail="Insufficient disk space", skip_remaining=True
+            )
+            sauvegarder_etat()
         return False
 
     ptf = streamer["plateforme"]
@@ -3161,6 +3393,26 @@ def _telecharger_et_enfiler_vod_rattrapage(cle_unique, streamer, vod, hist_set=N
     vid = str(vod["id"])
     source_vod = vod.get("source", ptf)
     bid = str(vod.get("broadcast_id") or "")
+
+    jid_cu = pipeline_job_id
+    if not jid_cu:
+        jid_cu = pipeline_tracker.create_job(
+            kind="catchup",
+            streamer=streamer.get("nom", cle_unique),
+            cle_unique=cle_unique,
+            plateforme=ptf,
+            title=str(vod.get("title") or vid),
+            vod_id=vid,
+            initial_step="queued",
+            initial_detail=f"VOD {vid}",
+        )
+    pipeline_tracker.complete_step(jid_cu, "queued", detail=f"VOD {vid}")
+    source_init_label = (
+        str(vod.get("source_detail") or "vodvod.top")
+        if source_vod == "twitch_hidden"
+        else ("CHZZK" if ptf == "chzzk" else "Twitch public")
+    )
+    pipeline_tracker.start_step(jid_cu, "download", detail=source_init_label)
 
     logger.info(f"[Catch-up] Downloading VOD for {cle_unique} (ID: {vid}, source: {source_vod})")
     dossier_iso = os.path.join(
@@ -3179,6 +3431,9 @@ def _telecharger_et_enfiler_vod_rattrapage(cle_unique, streamer, vod, hist_set=N
                 "debut_ts": time.time(),
             })
             entree.update(prog)
+        norm = normaliser_progression_pipeline(prog)
+        if norm:
+            pipeline_tracker.update_progress(jid_cu, "download", **norm)
 
     try:
         fichier_dl = None
@@ -3211,11 +3466,13 @@ def _telecharger_et_enfiler_vod_rattrapage(cle_unique, streamer, vod, hist_set=N
                 dossier_iso,
                 task_id=cle_tache_dl,
                 meta_dl={"type": "rattrapage", "cle_unique": cle_unique, "vod_id": vid, "source": source_vod},
+                on_progress=_on_prog_rattrapage,
             )
             if not fichier_dl and ptf == "twitch" and not stop_event.is_set():
                 logger.warning(
                     f"[Catch-up] yt-dlp failed on {vid} (sub-only?), falling back to CloudFront / VodRecovery..."
                 )
+                pipeline_tracker.start_step(jid_cu, "download", detail="CloudFront / VodRecovery", auto_close_previous=False)
                 shutil.rmtree(dossier_iso, ignore_errors=True)
                 type_cap_effectif = "vod_recuperee"
                 source_dl_effective = "CloudFront / VodRecovery"
@@ -3244,6 +3501,8 @@ def _telecharger_et_enfiler_vod_rattrapage(cle_unique, streamer, vod, hist_set=N
                 hist_set.update(ids_ok)
 
             taille_q_mo = round(os.path.getsize(dest_reelle) / (1024 * 1024), 1)
+            pipeline_tracker.complete_step(jid_cu, "download", detail=f"{source_dl_effective} · {taille_q_mo:.1f} MB")
+            pipeline_tracker.bind_filename(jid_cu, os.path.basename(dest_reelle))
             vod_start_utc, vod_end_utc = extraire_fenetre_vod_utc(vod)
             vod_live_id = str(vod.get("live_id") or vod.get("stream_id") or bid or "").strip()
             enregistrer_entree_vod_catalog(
@@ -3280,6 +3539,17 @@ def _telecharger_et_enfiler_vod_rattrapage(cle_unique, streamer, vod, hist_set=N
             )
             return True
 
+        raison_echec = "Hidden VOD unavailable" if source_vod == "twitch_hidden" else f"Download failed ({vid})"
+        if not stop_event.is_set():
+            pipeline_tracker.fail_step(jid_cu, "download", detail=raison_echec)
+            pipeline_tracker.finish_job(
+                jid_cu,
+                status="error",
+                outcome="error",
+                detail=raison_echec,
+                skip_remaining=True,
+            )
+            sauvegarder_etat()
         if source_vod != "twitch_hidden":
             logger.error(f"[Catch-up] Download failed for {cle_unique} (ID: {vid})")
         return False
@@ -3430,19 +3700,26 @@ def _worker_rattrapage_cible():
 
         cle_unique = item["cle_unique"]
         vod = item["vod"]
+        jid_item = item.get("pipeline_job_id")
         streamers_map = charger_streamers()
         streamer = streamers_map.get(cle_unique)
         if not streamer:
+            if jid_item:
+                pipeline_tracker.finish_job(jid_item, status="cancelled", outcome="cancelled", detail="Unknown streamer", skip_remaining=True)
             continue
 
         skip_set = obtenir_ids_ignores_set()
         if vod_est_ignoree(vod, skip_set):
             logger.info(f"[Targeted catch-up] VOD skipped (Skip active), download bypassed: {vod['id']}")
+            if jid_item:
+                pipeline_tracker.finish_job(jid_item, status="cancelled", outcome="skipped", detail="Skipped", skip_remaining=True)
             continue
 
         with lock_rattrapage:
             statut_rattrapage[cle_unique] = True
         try:
+            if jid_item and isinstance(vod, dict):
+                vod = {**vod, "_pipeline_job_id": jid_item}
             _telecharger_et_enfiler_vod_rattrapage(cle_unique, streamer, vod)
         except Exception as e:
             logger.error(f"[Targeted catch-up] Error on {cle_unique} ({vod['id']}): {e}", exc_info=True)
@@ -3494,7 +3771,18 @@ def lancer_rattrapage_cible(demandes):
             if vod_est_ignoree(vod, skip_set) or vod_deja_dans_historique(vod, hist_set) or (cle, vid) in deja_en_file:
                 ignorees += 1
                 continue
-            _file_rattrapage_cible.append({"cle_unique": cle, "vod": vod})
+            s_cfg = streamers_map[cle]
+            jid_cu = pipeline_tracker.create_job(
+                kind="catchup",
+                streamer=s_cfg.get("nom", cle),
+                cle_unique=cle,
+                plateforme=s_cfg.get("plateforme", ""),
+                title=vod["title"] or vid,
+                vod_id=vid,
+                initial_step="queued",
+                initial_detail=f"VOD {vid}",
+            )
+            _file_rattrapage_cible.append({"cle_unique": cle, "vod": vod, "pipeline_job_id": jid_cu})
             deja_en_file.add((cle, vid))
             ajoutees += 1
 
@@ -3805,6 +4093,21 @@ def lancer_upload_go(streamer_cfg, chemin_video, nom_fichier_seul):
             "upload_elapsed": "",
         }
 
+    jid_up = pipeline_tracker.find_by_filename(nom_fichier_seul)
+    if not jid_up:
+        jid_up = pipeline_tracker.create_job(
+            kind="catchup",
+            streamer=streamer_cfg["nom"],
+            cle_unique=cle_unique,
+            plateforme=streamer_cfg["plateforme"],
+            title=titre,
+            filename=nom_fichier_seul,
+        )
+        pipeline_tracker.complete_step(jid_up, "queued", detail="Upload queue")
+        pipeline_tracker.complete_step(jid_up, "download", detail=f"{taille_totale_mo:.1f} MB")
+    else:
+        pipeline_tracker.update_meta(jid_up, title=titre, filename=nom_fichier_seul)
+
     try:
         if arret_upload_event.is_set():
             return False, None, ("paused" if pause_uploads_event.is_set() and not stop_event.is_set() else "interrupted")
@@ -3828,6 +4131,16 @@ def lancer_upload_go(streamer_cfg, chemin_video, nom_fichier_seul):
             if upload_actif is not None:
                 upload_actif["phase"] = "ocr"
 
+        ocr_actif_pour_streamer = doit_generer_chapitres(streamer_cfg)
+        if ocr_actif_pour_streamer:
+            pipeline_tracker.start_step(
+                jid_up,
+                "ocr_chapters",
+                detail=f"OCR ({streamer_cfg.get('lang_ocr_chapitres', 'ko')})",
+            )
+        else:
+            pipeline_tracker.skip_step(jid_up, "ocr_chapters", detail="Disabled")
+
         def _on_ocr_progress(info_ocr):
             with lock_state:
                 if upload_actif is not None:
@@ -3835,6 +4148,18 @@ def lancer_upload_go(streamer_cfg, chemin_video, nom_fichier_seul):
                     upload_actif["ocr_profil"] = info_ocr.get("profil", "")
                     upload_actif["ocr_maps"] = info_ocr.get("maps", 0)
                     upload_actif["ocr_appels"] = info_ocr.get("appels_ocr", upload_actif.get("ocr_appels", 0))
+            if ocr_actif_pour_streamer:
+                profil_ocr = info_ocr.get("profil", "")
+                maps_n = int(info_ocr.get("maps", 0) or 0)
+                det = f"{profil_ocr} · {maps_n} map(s)" if profil_ocr else f"{maps_n} map(s)"
+                pipeline_tracker.update_progress(
+                    jid_up,
+                    "ocr_chapters",
+                    percent=info_ocr.get("pct", 0.0),
+                    speed="",
+                    indeterminate=False,
+                    detail=det,
+                )
 
         bloc_chapitres = generer_chapitres_pour_upload(
             streamer_cfg, chemin_video, titre, on_progress=_on_ocr_progress, arret_event=arret_upload_event
@@ -3847,8 +4172,23 @@ def lancer_upload_go(streamer_cfg, chemin_video, nom_fichier_seul):
 
         if arret_upload_event.is_set():
             raison_stop = "paused" if (pause_uploads_event.is_set() and not stop_event.is_set()) else "interrupted"
+            if ocr_actif_pour_streamer:
+                pipeline_tracker.update_progress(
+                    jid_up,
+                    "ocr_chapters",
+                    percent=None,
+                    indeterminate=True,
+                    detail="Paused manually" if raison_stop == "paused" else "Interrupted",
+                )
             logger.info(f"[Upload] Upload paused before YouTube transfer: {titre}")
             return False, None, raison_stop
+
+        if ocr_actif_pour_streamer:
+            pipeline_tracker.complete_step(
+                jid_up,
+                "ocr_chapters",
+                detail=f"{nb_chapitres} chapter(s)" if nb_chapitres > 0 else "No chapters detected",
+            )
 
         meta_payload = {
             "title": titre,
@@ -3881,6 +4221,7 @@ def lancer_upload_go(streamer_cfg, chemin_video, nom_fichier_seul):
         with lock_state:
             if upload_actif is not None:
                 upload_actif["phase"] = "upload"
+        pipeline_tracker.start_step(jid_up, "youtube_upload", detail=f"{taille_totale_mo:.1f} MB · {priv}")
 
         dernier_log_prog = {"ts": time.monotonic(), "palier": 0}
 
@@ -3896,6 +4237,16 @@ def lancer_upload_go(streamer_cfg, chemin_video, nom_fichier_seul):
                     upload_actif["taille_totale_mo"] = prog["total_mo"] or upload_actif["taille_totale_mo"]
                     upload_actif["upload_eta"] = prog["eta"]
                     upload_actif["upload_elapsed"] = prog["elapsed"]
+            pipeline_tracker.update_progress(
+                jid_up,
+                "youtube_upload",
+                percent=prog["percent"],
+                speed=prog["speed"],
+                downloaded_bytes=prog["downloaded_bytes"],
+                total_bytes=prog["total_bytes"],
+                eta_sec=prog["eta_sec"],
+                indeterminate=False,
+            )
 
             maintenant_m = time.monotonic()
             palier = int(prog["pct"] // 25)
@@ -3968,6 +4319,16 @@ def lancer_upload_go(streamer_cfg, chemin_video, nom_fichier_seul):
                 if len(derniers_uploads) > 30:
                     del derniers_uploads[:-30]
 
+            pipeline_tracker.update_meta(jid_up, video_id=video_id, url_youtube=url_yt)
+            up_det = f"{video_id} · {taille_totale_mo:.1f} MB" if video_id else f"{taille_totale_mo:.1f} MB"
+            pipeline_tracker.complete_step(jid_up, "youtube_upload", detail=up_det)
+            pipeline_tracker.finish_job(
+                jid_up,
+                status="done",
+                outcome="done",
+                detail=video_id or nom_fichier_seul,
+            )
+
             lien_str = f"{url_yt} | " if url_yt else ""
             logger.info(
                 f"[Upload] SUCCESS confirmed for: {titre} | {lien_str}"
@@ -3989,12 +4350,24 @@ def lancer_upload_go(streamer_cfg, chemin_video, nom_fichier_seul):
         else:
             if res.raison_arret == "stop_event":
                 if pause_uploads_event.is_set() and not stop_event.is_set():
+                    pipeline_tracker.update_progress(
+                        jid_up,
+                        "youtube_upload",
+                        percent=None,
+                        indeterminate=True,
+                        detail="Paused manually",
+                    )
                     logger.info(f"[Upload] Upload PAUSED manually (kept in queue): {titre}")
                     return False, None, "paused"
                 logger.info(f"[Upload] Upload interrupted by clean shutdown: {titre}")
                 return False, None, "interrupted"
             type_quota = detecter_type_erreur_quota_youtube(sortie_combinee)
             resume = res.sortie_extrait
+            pipeline_tracker.fail_step(
+                jid_up,
+                "youtube_upload",
+                detail=(f"Quota ({type_quota})" if type_quota else (resume[:120] or f"Exit {res.returncode}")),
+            )
             err_low = sortie_combinee.lower()
             if any(k in err_low for k in ("invalid_grant", "token has been expired", "token expired", "unauthorized", "oauth2")):
                 discord_notifier.notifier_auth_ou_cookies_expire("youtubeuploader", resume)
@@ -4004,6 +4377,7 @@ def lancer_upload_go(streamer_cfg, chemin_video, nom_fichier_seul):
             )
             return False, type_quota, resume
     except Exception as e:
+        pipeline_tracker.fail_step(jid_up, "youtube_upload", detail=str(e)[:120])
         logger.error(f"[Upload] Exception running youtubeuploader: {e}")
         return False, None, str(e)
     finally:
@@ -4074,6 +4448,17 @@ def planifier_retry_echec(nom_fichier, type_quota, message_erreur):
     sauvegarder_etat()
 
     if tentatives >= RETRY_FAILED_MAX_TENTATIVES:
+        jid_fail = pipeline_tracker.find_by_filename(nom_fichier)
+        if jid_fail:
+            pipeline_tracker.fail_step(jid_fail, "youtube_upload", detail=f"Failed ({tentatives}/{RETRY_FAILED_MAX_TENTATIVES})")
+            pipeline_tracker.finish_job(
+                jid_fail,
+                status="error",
+                outcome="error",
+                detail=f"Failed after {tentatives} attempts",
+                skip_remaining=True,
+            )
+            sauvegarder_etat()
         logger.error(
             f"[Retry] {nom_fichier} reached the maximum of {RETRY_FAILED_MAX_TENTATIVES} attempts. "
             f"Kept in failed_uploads for manual intervention."
@@ -4255,6 +4640,17 @@ def thread_gestion_queue():
                             plateforme=plateforme,
                             statut_upload="local_uniquement",
                         )
+                        jid_loc = pipeline_tracker.find_by_filename(fichier_a_traiter)
+                        if jid_loc:
+                            pipeline_tracker.skip_step(jid_loc, "ocr_chapters", detail="Local archive only")
+                            pipeline_tracker.skip_step(jid_loc, "youtube_upload", detail="Auto-upload disabled")
+                            pipeline_tracker.finish_job(
+                                jid_loc,
+                                status="done",
+                                outcome="local_only",
+                                detail="Local archive only",
+                            )
+                            sauvegarder_etat()
                         supprimer_sidecar_chapitres(chemin_complet)
                         dossier_final = os.path.join(DIR_FINAL, cle_unique)
                         os.makedirs(dossier_final, exist_ok=True)
@@ -4412,6 +4808,16 @@ def demarrer_enregistrement_live(cle_unique, streamer, live_info=None):
                     "fichiers_locaux_prefixe": prefixe_segments,
                 }
             }
+        pipeline_tracker.create_job(
+            kind="live_clean_vod",
+            streamer=nom,
+            cle_unique=cle_unique,
+            plateforme=ptf,
+            title=str((live_info or {}).get("title") or prefixe_date),
+            initial_step="recording",
+            initial_detail=f"{outil_actif} · {os.path.basename(fichier_actif)}",
+            started_at=debut_ts,
+        )
         sauvegarder_etat()
         extra_bid = f" [broadcast_id={twitch_bid}]" if twitch_bid else ""
         logger.info(f"[REC] Live started for {cle_unique}{extra_bid} via {outil_actif} -> {os.path.basename(fichier_actif)}")
@@ -4465,6 +4871,12 @@ def arreter_enregistrements_proprement():
                     "twitch_broadcast_id": meta.get("twitch_broadcast_id", ""),
                     "twitch_started_timestamp": meta.get("twitch_started_timestamp", 0.0),
                 })
+            jid_rec = pipeline_tracker.find_by_cle_recording(cle_unique)
+            if jid_rec:
+                taille_rec_mo = round(os.path.getsize(f_actif) / (1024 * 1024), 1)
+                pipeline_tracker.complete_step(jid_rec, "recording", detail=f"{taille_rec_mo:.1f} MB", now=fin_ts)
+                pipeline_tracker.bind_session(jid_rec, session_id)
+                pipeline_tracker.start_step(jid_rec, "waiting_vod", detail=f"Wait {HEURES_ATTENTE:g}h · {meta['prefixe_date']}", now=fin_ts)
     sauvegarder_etat()
 
 
@@ -4654,15 +5066,31 @@ def boucle_principale():
                                 "twitch_broadcast_id": meta.get("twitch_broadcast_id", ""),
                                 "twitch_started_timestamp": meta.get("twitch_started_timestamp", 0.0),
                             })
+                            taille_rec_mo = round(os.path.getsize(f_actif) / (1024 * 1024), 1)
+                            jid_rec = pipeline_tracker.find_by_cle_recording(cle_unique)
+                            if jid_rec:
+                                pipeline_tracker.complete_step(jid_rec, "recording", detail=f"{taille_rec_mo:.1f} MB", now=fin_ts)
+                                pipeline_tracker.bind_session(jid_rec, session_id)
+                                pipeline_tracker.start_step(jid_rec, "waiting_vod", detail=f"Wait {HEURES_ATTENTE:g}h · {meta['prefixe_date']}", now=fin_ts)
                             logger.info(f"[*] Live ended for {cle_unique}. Moved to waiting room ({HEURES_ATTENTE}h).")
                             discord_notifier.notifier_live_termine(
                                 nom=meta["nom"],
                                 plateforme=meta["plateforme"],
                                 duree_sec=max(0, int(time.time() - float(meta.get("debut_timestamp") or time.time()))),
-                                taille_mo=round(os.path.getsize(f_actif) / (1024 * 1024), 1),
+                                taille_mo=taille_rec_mo,
                                 attente_h=HEURES_ATTENTE,
                             )
                         else:
+                            jid_rec = pipeline_tracker.find_by_cle_recording(cle_unique)
+                            if jid_rec:
+                                pipeline_tracker.fail_step(jid_rec, "recording", detail="No usable recording file")
+                                pipeline_tracker.finish_job(
+                                    jid_rec,
+                                    status="error",
+                                    outcome="error",
+                                    detail="No usable recording file",
+                                    skip_remaining=True,
+                                )
                             logger.warning(f"[*] Live ended with no usable file for {cle_unique}.")
                             if os.path.exists(f_actif):
                                 try:

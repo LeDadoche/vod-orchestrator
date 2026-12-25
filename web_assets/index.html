@@ -330,6 +330,129 @@
   .table-wrap table.rec-table { min-width: 650px; }
   .table-wrap table.proc-table, .table-wrap table.cu-table { min-width: 680px; }
 
+  /* Activity Pipeline / Timeline */
+  .pl-head {
+    display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: 8px; margin-bottom: 12px;
+  }
+  .pl-head h2 { margin: 0; }
+  .pl-subhead {
+    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px;
+    color: var(--muted); margin: 12px 0 8px;
+  }
+  .pl-subhead:first-child { margin-top: 0; }
+  .pl-job {
+    background: #12151e; border: 1px solid var(--border); border-radius: 8px;
+    padding: 12px 14px; margin-bottom: 10px;
+  }
+  .pl-job:last-child { margin-bottom: 0; }
+  .pl-job-head {
+    display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: 8px; margin-bottom: 10px;
+  }
+  .pl-job-id { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
+  .pl-job-title {
+    font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; max-width: 420px;
+  }
+  .pl-job-meta {
+    display: flex; align-items: center; gap: 8px; font-size: 12px;
+    color: var(--muted); font-variant-numeric: tabular-nums;
+  }
+  .pl-steps {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 6px;
+  }
+  .pl-step {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 6px;
+    padding: 7px 9px; min-width: 0; display: flex; flex-direction: column; gap: 3px;
+  }
+  .pl-step.st-active {
+    background: var(--panel2); border-color: var(--accent);
+  }
+  .pl-step.st-done {
+    border-color: rgba(46, 204, 113, .38);
+  }
+  .pl-step.st-skipped {
+    border-style: dashed; opacity: .62;
+  }
+  .pl-step.st-error {
+    border-color: rgba(231, 76, 60, .55);
+  }
+  .pl-step-top {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    font-size: 12px; font-weight: 600;
+  }
+  .pl-step-name {
+    display: inline-flex; align-items: center; gap: 5px; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .pl-step.st-pending .pl-step-name { color: var(--muted); font-weight: 500; }
+  .pl-step.st-skipped .pl-step-name { color: var(--muted); text-decoration: line-through; }
+  .pl-step-icon {
+    width: 12px; height: 12px; flex: 0 0 12px; display: inline-flex;
+    align-items: center; justify-content: center;
+  }
+  .pl-step.st-done .pl-step-icon { color: var(--green); }
+  .pl-step.st-active .pl-step-icon { color: var(--accent); }
+  .pl-step.st-error .pl-step-icon { color: var(--red); }
+  .pl-step.st-pending .pl-step-icon, .pl-step.st-skipped .pl-step-icon { color: var(--muted); }
+  .pl-step-dur {
+    font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums;
+    white-space: nowrap; flex-shrink: 0;
+  }
+  .pl-step-detail {
+    font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; font-variant-numeric: tabular-nums;
+  }
+  .pl-step.st-error .pl-step-detail { color: #f59b94; }
+  .pl-step-actions { margin-top: 4px; }
+  .pl-prog {
+    margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border);
+  }
+  .pl-prog .progress-bar { height: 7px; margin: 0 0 6px; }
+  .pl-prog-metrics {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+    gap: 8px; font-size: 12px; color: var(--text); font-variant-numeric: tabular-nums;
+  }
+  .pl-prog-metrics .muted { color: var(--muted); }
+  .pl-indet {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+    gap: 8px; font-size: 12px; color: var(--text); font-variant-numeric: tabular-nums;
+  }
+  .pl-indet-left { display: inline-flex; align-items: center; gap: 7px; }
+  .pl-indet-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
+    animation: pulse 1.6s infinite; flex-shrink: 0;
+  }
+  .pl-recent-list { display: flex; flex-direction: column; gap: 6px; }
+  .pl-recent-item {
+    background: #12151e; border: 1px solid var(--border); border-radius: 7px; overflow: hidden;
+  }
+  .pl-recent-row {
+    width: 100%; background: transparent; border: none; color: var(--text);
+    padding: 8px 12px; cursor: pointer; font: inherit; text-align: left;
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+  }
+  .pl-recent-row:hover { background: rgba(255, 255, 255, .025); }
+  .pl-recent-left { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
+  .pl-recent-right {
+    display: flex; align-items: center; gap: 10px; font-size: 12px;
+    color: var(--muted); font-variant-numeric: tabular-nums;
+  }
+  .pl-chev {
+    width: 12px; height: 12px; color: var(--muted); flex-shrink: 0;
+    transition: transform 140ms ease;
+  }
+  .pl-recent-item.open .pl-chev { transform: rotate(90deg); }
+  .pl-recent-body {
+    padding: 0 12px 10px; border-top: 1px solid var(--border); padding-top: 10px;
+  }
+  @media (max-width: 720px) {
+    .pl-steps { grid-template-columns: 1fr; }
+    .pl-job-title { max-width: 100%; }
+  }
+
   /* Circular (?) help tooltips */
   .lbl-row { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; line-height: 1.3; }
   .tip {
@@ -525,9 +648,17 @@
       <div id="box-recordings"><div class="empty" data-i18n="dashboard.empty_recordings">No active live recording.</div></div>
     </div>
 
-    <div id="card-downloads" class="card" style="display:none;">
-      <h2 data-i18n="dashboard.sec_downloads">Active downloads</h2>
-      <div id="box-downloads"></div>
+    <div id="card-pipeline" class="card">
+      <div class="pl-head">
+        <h2 class="lbl-row">
+          <span data-i18n="pipeline.title">Activity Pipeline</span>
+          <button type="button" class="tip" tabindex="0" data-i18n-aria-label="common.help" aria-label="Help" data-i18n-tip="pipeline.tip" data-tip="End-to-end timeline of active and recently completed recordings, catch-ups, uploads, and OCR jobs.">?</button>
+        </h2>
+        <span id="pl-summary" class="kpi-sub num"></span>
+      </div>
+      <div id="box-pipeline">
+        <div class="empty" data-i18n="pipeline.empty_all">No active or recent pipeline job.</div>
+      </div>
     </div>
 
     <div class="grid-2">
@@ -1173,6 +1304,8 @@ const STATE = {
   vodCatalog: [],
   twitchSources: [],
   activeCfgSub: 'app',
+  pipeline: { active: [], recent: [], revision: 0 },
+  expandedPipelineJobs: new Set(),
 };
 
 function esc(s) {
@@ -1223,6 +1356,20 @@ function tipHtml(texte) {
 function fmtSizeMb(mb) {
   const n = Number(mb || 0);
   return n >= 1024 ? `${(n / 1024).toFixed(2)} ${t('common.unit_gb')}` : `${n.toFixed(1)} ${t('common.unit_mb')}`;
+}
+function fmtBytes(bytes) {
+  if (bytes === null || bytes === undefined || !Number.isFinite(Number(bytes))) return '';
+  const b = Math.max(0, Number(bytes));
+  if (b >= 1024 * 1024 * 1024) return `${(b / (1024 * 1024 * 1024)).toFixed(2)} ${t('common.unit_gb')}`;
+  if (b >= 1024 * 1024) return `${(b / (1024 * 1024)).toFixed(1)} ${t('common.unit_mb')}`;
+  return `${Math.max(1, Math.round(b / 1024))} ${t('common.unit_kb')}`;
+}
+function fmtStepDur(sec) {
+  if (sec === null || sec === undefined || !Number.isFinite(Number(sec))) return '';
+  const n = Math.max(0, Number(sec));
+  if (n < 1) return '<1s';
+  if (n < 60) return `${Math.round(n)}s`;
+  return fmtDur(n);
 }
 function fmtDur(sec) {
   sec = Math.max(0, Math.floor(sec || 0));
@@ -1566,6 +1713,254 @@ async function rafraichirStatut() {
   }
 }
 
+const PL_STEP_SVG = {
+  done: '<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.2 6.4l2.4 2.4 5.2-5.4"/></svg>',
+  active: '<svg viewBox="0 0 12 12" width="12" height="12" fill="currentColor"><circle cx="6" cy="6" r="3.2"/></svg>',
+  pending: '<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="6" cy="6" r="3.5"/></svg>',
+  skipped: '<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2.8 6h6.4"/></svg>',
+  error: '<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M3.2 3.2l5.6 5.6M8.8 3.2l-5.6 5.6"/></svg>',
+  chev: '<svg class="pl-chev" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 2.4L7.8 6 4.2 9.6"/></svg>',
+};
+
+function plKindLabel(kind) {
+  switch (kind) {
+    case 'live_clean_vod': return t('pipeline.kind_live_clean_vod');
+    case 'live_fallback': return t('pipeline.kind_live_fallback');
+    case 'catchup': return t('pipeline.kind_catchup');
+    case 'manual_ocr': return t('pipeline.kind_manual_ocr');
+    default: return kind || '';
+  }
+}
+
+function plKindBadgeClass(kind) {
+  if (kind === 'live_fallback') return 'warn';
+  if (kind === 'live_clean_vod' || kind === 'catchup') return 'info';
+  return 'unlisted';
+}
+
+function plStatusLabel(st) {
+  switch (st) {
+    case 'queued': return t('pipeline.status_queued');
+    case 'active': return t('pipeline.status_active');
+    case 'done': return t('pipeline.status_done');
+    case 'cancelled': return t('pipeline.status_cancelled');
+    case 'error': return t('pipeline.status_error');
+    default: return st || '';
+  }
+}
+
+function plStatusBadgeClass(st) {
+  if (st === 'done') return 'public';
+  if (st === 'active') return 'info';
+  if (st === 'error') return 'err';
+  if (st === 'queued' || st === 'cancelled') return 'warn';
+  return 'unlisted';
+}
+
+function plStepLabel(key) {
+  switch (key) {
+    case 'recording': return t('pipeline.step_recording');
+    case 'waiting_vod': return t('pipeline.step_waiting_vod');
+    case 'vod_check': return t('pipeline.step_vod_check');
+    case 'download': return t('pipeline.step_download');
+    case 'ffmpeg_remux': return t('pipeline.step_ffmpeg_remux');
+    case 'queued': return t('pipeline.step_queued');
+    case 'ocr_chapters': return t('pipeline.step_ocr_chapters');
+    case 'youtube_upload': return t('pipeline.step_youtube_upload');
+    case 'fetch_local': return t('pipeline.step_fetch_local');
+    case 'ocr_scan': return t('pipeline.step_ocr_scan');
+    case 'apply_chapters': return t('pipeline.step_apply_chapters');
+    case 'done': return t('pipeline.step_done');
+    default: return key || '';
+  }
+}
+
+function plPlatformBadge(ptf) {
+  if (!ptf) return '';
+  if (ptf === 'chzzk' || ptf === 'twitch') {
+    return `<span class="badge ${esc(ptf)}">${esc(ptf)}</span>`;
+  }
+  if (ptf === 'youtube') {
+    return `<span class="badge unlisted">${esc(t('pipeline.platform_youtube'))}</span>`;
+  }
+  if (ptf === 'local') {
+    return `<span class="badge unlisted">${esc(t('pipeline.platform_local'))}</span>`;
+  }
+  return `<span class="badge unlisted">${esc(ptf)}</span>`;
+}
+
+function rendrePipelineStepsHtml(job, waitingBySid) {
+  const steps = Array.isArray(job.steps) ? job.steps : [];
+  return `<div class="pl-steps">` + steps.map(st => {
+    const status = st.status || 'pending';
+    const icon = PL_STEP_SVG[status] || PL_STEP_SVG.pending;
+    const durTxt = (status === 'done' || status === 'active' || status === 'error')
+      ? fmtStepDur(st.duration_sec)
+      : (status === 'skipped' ? t('pipeline.skipped_tag') : '');
+    const detailTxt = st.detail || '';
+    let actionHtml = '';
+    if (status === 'active' && st.key === 'waiting_vod' && job.session_id) {
+      const waitInfo = waitingBySid ? waitingBySid.get(job.session_id) : null;
+      const busy = Boolean(waitInfo && (waitInfo.en_traitement || waitInfo.verifier_maintenant));
+      actionHtml = `<div class="pl-step-actions"><button type="button" class="btn sm" data-session-id="${esc(job.session_id)}" onclick="verifierVodMaintenant(this.dataset.sessionId, this)" ${busy ? 'disabled' : ''}>${esc(busy ? t('dashboard.postlive_checking') : t('actions.check_vod_now'))}</button></div>`;
+    }
+    return `<div class="pl-step st-${esc(status)}">
+      <div class="pl-step-top">
+        <span class="pl-step-name"><span class="pl-step-icon" aria-hidden="true">${icon}</span><span>${esc(plStepLabel(st.key))}</span></span>
+        ${durTxt ? `<span class="pl-step-dur">${esc(durTxt)}</span>` : ''}
+      </div>
+      ${detailTxt ? `<div class="pl-step-detail" title="${esc(detailTxt)}">${esc(detailTxt)}</div>` : ''}
+      ${actionHtml}
+    </div>`;
+  }).join('') + `</div>`;
+}
+
+function rendrePipelineProgressHtml(job) {
+  const steps = Array.isArray(job.steps) ? job.steps : [];
+  const activeStep = steps.find(s => s.status === 'active');
+  if (!activeStep || !activeStep.progress) return '';
+  const p = activeStep.progress;
+  const hasPct = p.percent !== null && p.percent !== undefined && !p.indeterminate && Number.isFinite(Number(p.percent));
+
+  if (hasPct) {
+    const pctNum = Math.min(100, Math.max(0, Number(p.percent)));
+    const fillCls = activeStep.key === 'youtube_upload' ? 'progress-fill green' : 'progress-fill';
+    const leftParts = [`<strong>${pctNum.toFixed(1)}%</strong>`];
+    if (p.speed) leftParts.push(esc(p.speed));
+    if (p.downloaded_bytes !== null && p.downloaded_bytes !== undefined) {
+      const dlTxt = fmtBytes(p.downloaded_bytes);
+      const totTxt = (p.total_bytes !== null && p.total_bytes !== undefined) ? fmtBytes(p.total_bytes) : '';
+      leftParts.push(esc(totTxt ? `${dlTxt} / ${totTxt}` : dlTxt));
+    }
+    const rightParts = [];
+    if (p.eta_sec !== null && p.eta_sec !== undefined) {
+      rightParts.push(esc(t('pipeline.eta', { duration: fmtDur(p.eta_sec) })));
+    } else if (activeStep.duration_sec !== null && activeStep.duration_sec !== undefined) {
+      rightParts.push(esc(t('pipeline.elapsed', { duration: fmtStepDur(activeStep.duration_sec) })));
+    }
+    return `<div class="pl-prog">
+      <div class="progress-bar"><div class="${fillCls}" style="width:${pctNum}%"></div></div>
+      <div class="pl-prog-metrics">
+        <span>${leftParts.join(' · ')}</span>
+        <span class="muted">${rightParts.join(' · ')}</span>
+      </div>
+    </div>`;
+  }
+
+  // Indeterminate telemetry (written bytes / speed / elapsed, never a fake 0% bar)
+  const parts = [];
+  if (p.downloaded_bytes !== null && p.downloaded_bytes !== undefined && Number(p.downloaded_bytes) > 0) {
+    parts.push(t('pipeline.written', { size: fmtBytes(p.downloaded_bytes) }));
+  } else {
+    parts.push(t('pipeline.in_progress_no_pct'));
+  }
+  if (p.speed) parts.push(p.speed);
+  const elapsedTxt = (activeStep.duration_sec !== null && activeStep.duration_sec !== undefined)
+    ? t('pipeline.elapsed', { duration: fmtStepDur(activeStep.duration_sec) })
+    : '';
+  return `<div class="pl-prog">
+    <div class="pl-indet">
+      <span class="pl-indet-left"><span class="pl-indet-dot" aria-hidden="true"></span><span>${esc(parts.join(' · '))}</span></span>
+      ${elapsedTxt ? `<span class="kpi-sub num">${esc(elapsedTxt)}</span>` : ''}
+    </div>
+  </div>`;
+}
+
+function togglePipelineJob(jobId) {
+  if (!jobId) return;
+  if (STATE.expandedPipelineJobs.has(jobId)) {
+    STATE.expandedPipelineJobs.delete(jobId);
+  } else {
+    STATE.expandedPipelineJobs.add(jobId);
+  }
+  rendrePipeline(STATE.pipeline, STATE.status);
+}
+
+function rendrePipeline(pipelineData, statusObj) {
+  const box = document.getElementById('box-pipeline');
+  const sumEl = document.getElementById('pl-summary');
+  if (!box) return;
+
+  const data = pipelineData || { active: [], recent: [] };
+  const active = Array.isArray(data.active) ? data.active : [];
+  const recent = Array.isArray(data.recent) ? data.recent : [];
+
+  if (sumEl) {
+    sumEl.textContent = t('pipeline.summary', { active: active.length, recent: recent.length });
+  }
+
+  if (!active.length && !recent.length) {
+    box.innerHTML = `<div class="empty">${esc(t('pipeline.empty_all'))}</div>`;
+    return;
+  }
+
+  const waitingBySid = new Map();
+  ((statusObj && statusObj.en_attente_vod) || []).forEach(w => {
+    if (w && w.session_id) waitingBySid.set(w.session_id, w);
+  });
+
+  let html = '';
+
+  if (active.length) {
+    html += `<div class="pl-subhead">${esc(t('pipeline.sec_active'))}</div>`;
+    html += active.map(job => {
+      const streamerName = job.streamer || job.cle_unique || job.title || job.id;
+      const showTitle = job.title && job.title !== streamerName;
+      const durTxt = fmtStepDur(job.duration_sec);
+      return `<div class="pl-job" data-job-id="${esc(job.id)}">
+        <div class="pl-job-head">
+          <div class="pl-job-id">
+            <strong>${esc(streamerName)}</strong>
+            ${plPlatformBadge(job.plateforme)}
+            <span class="badge ${plKindBadgeClass(job.kind)}">${esc(plKindLabel(job.kind))}</span>
+            <span class="badge ${plStatusBadgeClass(job.status)}">${esc(plStatusLabel(job.status))}</span>
+            ${showTitle ? `<span class="pl-job-title" title="${esc(job.title)}">${esc(job.title)}</span>` : ''}
+          </div>
+          <div class="pl-job-meta">
+            ${durTxt ? `<span>${esc(durTxt)}</span>` : ''}
+          </div>
+        </div>
+        ${rendrePipelineStepsHtml(job, waitingBySid)}
+        ${rendrePipelineProgressHtml(job)}
+      </div>`;
+    }).join('');
+  }
+
+  if (recent.length) {
+    html += `<div class="pl-subhead">${esc(t('pipeline.sec_recent'))}</div>`;
+    html += `<div class="pl-recent-list">` + recent.map(job => {
+      const isOpen = STATE.expandedPipelineJobs.has(job.id);
+      const streamerName = job.streamer || job.cle_unique || job.title || job.id;
+      const durTxt = fmtStepDur(job.duration_sec);
+      const endTimeTxt = job.ended_at
+        ? new Date(job.ended_at * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        : '';
+      const ytLink = job.url_youtube
+        ? `<a href="${esc(job.url_youtube)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${esc(job.video_id || 'YouTube')} ↗</a>`
+        : '';
+      return `<div class="pl-recent-item${isOpen ? ' open' : ''}" data-job-id="${esc(job.id)}">
+        <div class="pl-recent-row" role="button" tabindex="0" aria-expanded="${isOpen ? 'true' : 'false'}" aria-label="${esc(t('pipeline.toggle_details'))}" onclick="togglePipelineJob('${esc(job.id)}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();togglePipelineJob('${esc(job.id)}');}">
+          <span class="pl-recent-left">
+            ${PL_STEP_SVG.chev}
+            <strong>${esc(streamerName)}</strong>
+            ${plPlatformBadge(job.plateforme)}
+            <span class="badge ${plKindBadgeClass(job.kind)}">${esc(plKindLabel(job.kind))}</span>
+            <span class="badge ${plStatusBadgeClass(job.status)}">${esc(plStatusLabel(job.status))}</span>
+          </span>
+          <span class="pl-recent-right">
+            ${ytLink}
+            ${durTxt ? `<span>${esc(durTxt)}</span>` : ''}
+            ${endTimeTxt ? `<span>${esc(endTimeTxt)}</span>` : ''}
+          </span>
+        </div>
+        ${isOpen ? `<div class="pl-recent-body">${rendrePipelineStepsHtml(job, null)}</div>` : ''}
+      </div>`;
+    }).join('') + `</div>`;
+  }
+
+  box.innerHTML = html;
+}
+
 function rendreDashboard(s) {
   const recs = s.enregistrements_actifs || {};
   const recKeys = Object.keys(recs);
@@ -1752,22 +2147,11 @@ function rendreDashboard(s) {
     }
   }
 
-  // Active downloads
-  const dls = s.telechargements_actifs || {};
-  const dlKeys = Object.keys(dls);
-  const cardDl = document.getElementById('card-downloads');
-  if (!dlKeys.length) {
-    cardDl.style.display = 'none';
-  } else {
-    cardDl.style.display = 'block';
-    document.getElementById('box-downloads').innerHTML = dlKeys.map(k => {
-      const dl = dls[k];
-      return `<div style="margin-bottom:8px;">
-        <div><strong>${esc(dl.cle_unique || k)}</strong> ${dl.pct ? dl.pct.toFixed(1)+'%' : ''} ${esc(dl.vitesse || '')} ${dl.eta ? 'ETA '+esc(dl.eta) : ''}</div>
-        <div class="progress-bar"><div class="progress-fill" style="width:${Math.min(100, dl.pct || 15)}%"></div></div>
-      </div>`;
-    }).join('');
+  // Activity Pipeline / Timeline (replaces isolated Active downloads card)
+  if (s.pipeline_jobs) {
+    STATE.pipeline = s.pipeline_jobs;
   }
+  rendrePipeline(STATE.pipeline, s);
 
   // Upload queue (preserves horizontal scroll)
   const qFiles = s.upload_queue || [];
@@ -2137,6 +2521,16 @@ function connecterSSELogs() {
       ajouterEntreeLog(JSON.parse(ev.data));
     } catch (_) {}
   };
+  es.addEventListener('pipeline', (ev) => {
+    try {
+      const pl = JSON.parse(ev.data);
+      if (pl && typeof pl === 'object') {
+        STATE.pipeline = pl;
+        if (STATE.status) STATE.status.pipeline_jobs = pl;
+        rendrePipeline(pl, STATE.status);
+      }
+    } catch (_) {}
+  });
 }
 function majBoutonAutoScroll() {
   const b = document.getElementById('btn-log-scroll');

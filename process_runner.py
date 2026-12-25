@@ -345,7 +345,7 @@ def executer_commande_streamee(
 
 
 # ==============================================================================
-# 4. PARSEURS TEMPS RÉEL (YOUTUBEUPLOADER, YT-DLP, FFMPEG) POUR LOGS & WEB UI
+# 4. PARSEURS TEMPS RÉEL (YOUTUBEUPLOADER, YT-DLP, CVDV2, FFMPEG) POUR LOGS & WEB UI
 # ==============================================================================
 
 RE_YTU_PROGRESS = re.compile(
@@ -361,16 +361,89 @@ RE_YTU_PLAYLIST = re.compile(r'Video\s+added\s+to\s+playlist\s+"([^"]+)"\s+\(([^
 
 RE_YTDLP_PROGRESS = re.compile(
     r"\[download\]\s+([0-9]+(?:\.[0-9]+)?)%\s+of\s+~?\s*([0-9.]+[A-Za-z]+)"
-    r"(?:\s+at\s+([^\s]+))?"
+    r"(?:\s+at\s+(Unknown\s+B/s|[^\s]+))?"
     r"(?:\s+ETA\s+([^\s]+))?",
+    re.IGNORECASE,
+)
+RE_YTDLP_SIZE_ONLY = re.compile(
+    r"\[download\]\s+([0-9]+(?:\.[0-9]+)?\s*[A-Za-z]+)\s+at\s+(Unknown\s+B/s|[^\s]+)",
+    re.IGNORECASE,
+)
+
+RE_CVDV2_PROGRESS = re.compile(
+    r"진행률\s*([0-9]+(?:\.[0-9]+)?)\s*%"
+    r"(?:\s*\|\s*속도\s*([^|]+))?"
+    r"(?:\s*\|\s*남은시간\s*([^|]+))?"
+    r"(?:\s*\|\s*누적\s*([0-9,]+)\s*bytes)?",
     re.IGNORECASE,
 )
 
 RE_FFMPEG_PROGRESS = re.compile(
-    r"size=\s*([0-9]+)\s*(kB|KiB|MB|MiB).*?time=(\d{2}):(\d{2}):(\d{2}(?:\.\d+)?)"
-    r"(?:.*?speed=\s*([0-9.]+x))?",
+    r"(?:L?size)=\s*([0-9]+|N/A)\s*(kB|KiB|MB|MiB|GB|GiB|B)?.*?time=(\d{2}):(\d{2}):(\d{2}(?:\.\d+)?)"
+    r"(?:.*?speed=\s*([0-9.]+x|N/A))?",
     re.IGNORECASE,
 )
+
+RE_SIZE_TOKEN = re.compile(r"^\s*([0-9]+(?:\.[0-9]+)?)\s*([A-Za-z]+)?\s*$")
+RE_HMS_ETA = re.compile(r"^(?:(\d+):)?(\d{1,2}):(\d{2})$")
+RE_COMPACT_ETA = re.compile(r"^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)$", re.IGNORECASE)
+
+_SIZE_MULTIPLIERS = {
+    "": 1,
+    "b": 1,
+    "k": 1024,
+    "kb": 1024,
+    "kib": 1024,
+    "m": 1024 ** 2,
+    "mb": 1024 ** 2,
+    "mib": 1024 ** 2,
+    "g": 1024 ** 3,
+    "gb": 1024 ** 3,
+    "gib": 1024 ** 3,
+    "t": 1024 ** 4,
+    "tb": 1024 ** 4,
+    "tib": 1024 ** 4,
+}
+
+
+def parse_size_to_bytes(size_str) -> Optional[int]:
+    """Convertit un libellé de taille ('10.45GiB', '512kB', '123456') en octets."""
+    if size_str is None:
+        return None
+    s = str(size_str).replace(",", "").strip()
+    if not s or s.upper() in ("N/A", "UNKNOWN"):
+        return None
+    m = RE_SIZE_TOKEN.match(s)
+    if not m:
+        return None
+    val = float(m.group(1))
+    unit = (m.group(2) or "").lower()
+    mult = _SIZE_MULTIPLIERS.get(unit)
+    if mult is None:
+        return None
+    return max(0, int(round(val * mult)))
+
+
+def parse_eta_to_seconds(eta_str) -> Optional[int]:
+    """Convertit un ETA ('02:18', '01:02:18', '7m39s', '45s') en secondes entières."""
+    if eta_str is None:
+        return None
+    s = str(eta_str).strip()
+    if not s or s.lower() in ("n/a", "unknown", "--", "--:--"):
+        return None
+    m_hms = RE_HMS_ETA.match(s)
+    if m_hms:
+        h = int(m_hms.group(1) or 0)
+        mn = int(m_hms.group(2))
+        sec = int(m_hms.group(3))
+        return h * 3600 + mn * 60 + sec
+    m_cmp = RE_COMPACT_ETA.match(s)
+    if m_cmp and any(m_cmp.groups()):
+        h = int(m_cmp.group(1) or 0)
+        mn = int(m_cmp.group(2) or 0)
+        sec = int(m_cmp.group(3) or 0)
+        return h * 3600 + mn * 60 + sec
+    return None
 
 
 def parser_progression_youtubeuploader(ligne):
@@ -401,6 +474,12 @@ def parser_progression_youtubeuploader(ligne):
         "pct": pct,
         "eta": eta,
         "elapsed": elapsed,
+        "percent": pct,
+        "speed": f"{mbps:.1f} Mbps",
+        "downloaded_bytes": envoyes_kb * 1024,
+        "total_bytes": total_kb * 1024 if total_kb > 0 else None,
+        "eta_sec": parse_eta_to_seconds(eta),
+        "indeterminate": False,
     }
 
 
@@ -432,19 +511,270 @@ def parser_progression_ytdlp(ligne):
     }
 
 
-def parser_progression_ffmpeg(ligne):
-    """Parse une ligne de statut FFmpeg (`size=... time=HH:MM:SS.xx ... speed=24.5x`)."""
+def parser_progression_ytdlp_detaillee(ligne):
+    """
+    Parse détaillé d'une ligne `[download]` de `yt-dlp` avec métriques normalisées pour le pipeline :
+    - `[download]  45.2% of ~10.45GiB at 42.10MiB/s ETA 02:18 (frag 120/265)`
+    - `[download]  125.40MiB at 18.20MiB/s (00:00:07)` (sans taille totale -> indéterminé)
+    """
+    if not ligne or "[download]" not in ligne:
+        return None
+    m = RE_YTDLP_PROGRESS.search(ligne)
+    if m:
+        pct = float(m.group(1))
+        taille = m.group(2)
+        vitesse_raw = (m.group(3) or "").strip()
+        eta_raw = (m.group(4) or "").strip()
+        vitesse = "" if vitesse_raw.lower().startswith("unknown") else vitesse_raw
+        eta = "" if eta_raw.lower().startswith("unknown") else eta_raw
+        total_bytes = parse_size_to_bytes(taille)
+        dl_bytes = int(round(total_bytes * (pct / 100.0))) if total_bytes is not None else None
+        return {
+            "pct": pct,
+            "taille": taille,
+            "vitesse": vitesse,
+            "eta": eta,
+            "percent": pct,
+            "speed": vitesse,
+            "downloaded_bytes": dl_bytes,
+            "total_bytes": total_bytes,
+            "eta_sec": parse_eta_to_seconds(eta),
+            "indeterminate": False,
+        }
+
+    m_sz = RE_YTDLP_SIZE_ONLY.search(ligne)
+    if m_sz:
+        taille = m_sz.group(1).replace(" ", "")
+        vitesse_raw = (m_sz.group(2) or "").strip()
+        vitesse = "" if vitesse_raw.lower().startswith("unknown") else vitesse_raw
+        dl_bytes = parse_size_to_bytes(taille)
+        if dl_bytes is not None:
+            return {
+                "pct": None,
+                "taille": taille,
+                "vitesse": vitesse,
+                "eta": "",
+                "percent": None,
+                "speed": vitesse,
+                "downloaded_bytes": dl_bytes,
+                "total_bytes": None,
+                "eta_sec": None,
+                "indeterminate": True,
+            }
+    return None
+
+
+def normaliser_progression_pipeline(prog) -> dict:
+    """Convertit un dict de progression hétérogène (yt-dlp/CvDv2/FFmpeg/youtubeuploader) en format pipeline unifié."""
+    if not isinstance(prog, dict):
+        return {}
+    percent = prog.get("percent")
+    if percent is None and prog.get("pct") is not None:
+        percent = prog.get("pct")
+    speed = prog.get("speed") or prog.get("vitesse") or ""
+    dl_bytes = prog.get("downloaded_bytes")
+    tot_bytes = prog.get("total_bytes")
+    if tot_bytes is None and prog.get("taille"):
+        tot_bytes = parse_size_to_bytes(prog.get("taille"))
+    if dl_bytes is None and tot_bytes is not None and percent is not None:
+        try:
+            dl_bytes = int(round(tot_bytes * (float(percent) / 100.0)))
+        except (TypeError, ValueError):
+            dl_bytes = None
+    if dl_bytes is None and prog.get("size_mo"):
+        try:
+            dl_bytes = int(round(float(prog["size_mo"]) * 1024 * 1024))
+        except (TypeError, ValueError):
+            dl_bytes = None
+    eta_sec = prog.get("eta_sec")
+    if eta_sec is None and prog.get("eta"):
+        eta_sec = parse_eta_to_seconds(prog.get("eta"))
+    indet = prog.get("indeterminate")
+    if indet is None:
+        indet = (percent is None)
+    return {
+        "percent": percent,
+        "speed": str(speed or "").strip(),
+        "downloaded_bytes": dl_bytes,
+        "total_bytes": tot_bytes,
+        "eta_sec": eta_sec,
+        "indeterminate": bool(indet),
+    }
+
+
+def parser_progression_cvdv2(ligne):
+    """
+    Parse une ligne de progression de `chzzk-vod-downloader-v2` (`scripts/headless_download.py`).
+    Exemple réel :
+      '2026-12-25 19:40:01,123 - INFO - [headless] - 진행률  42% | 속도 38.4 MB/s | 남은시간 00:04:12 | 누적 1234567890 bytes'
+    """
+    if not ligne or "진행률" not in ligne:
+        return None
+    m = RE_CVDV2_PROGRESS.search(ligne)
+    if not m:
+        return None
+    pct = float(m.group(1))
+    speed_raw = (m.group(2) or "").strip()
+    eta_raw = (m.group(3) or "").strip()
+    bytes_raw = (m.group(4) or "").replace(",", "").strip()
+    dl_bytes = int(bytes_raw) if bytes_raw.isdigit() else None
+    eta_clean = "" if eta_raw.upper() in ("N/A", "UNKNOWN") else eta_raw
+    speed_clean = "" if speed_raw.upper() in ("N/A", "UNKNOWN") else speed_raw
+    return {
+        "pct": pct,
+        "vitesse": speed_clean,
+        "eta": eta_clean,
+        "percent": pct,
+        "speed": speed_clean,
+        "downloaded_bytes": dl_bytes,
+        "total_bytes": None,
+        "eta_sec": parse_eta_to_seconds(eta_clean),
+        "indeterminate": False,
+    }
+
+
+def parser_progression_ffmpeg(ligne, total_duration_sec=None):
+    """
+    Parse une ligne de statut FFmpeg (`size=... time=HH:MM:SS.xx ... speed=24.5x`).
+    Si `total_duration_sec` (> 0) est fourni, calcule un vrai `percent` et `eta_sec`.
+    """
     if not ligne or "time=" not in ligne:
         return None
     m = RE_FFMPEG_PROGRESS.search(ligne)
     if not m:
         return None
-    val_taille = int(m.group(1))
-    unite = m.group(2).lower()
-    size_mo = round(val_taille / 1024.0, 1) if unite in ("kb", "kib") else float(val_taille)
+    raw_sz = (m.group(1) or "").strip()
+    unite = (m.group(2) or "kB").strip()
+    dl_bytes = None
+    size_mo = 0.0
+    if raw_sz and raw_sz.upper() != "N/A":
+        dl_bytes = parse_size_to_bytes(f"{raw_sz}{unite}")
+        if dl_bytes is not None:
+            size_mo = round(dl_bytes / (1024.0 * 1024.0), 1)
     time_sec = int(m.group(3)) * 3600 + int(m.group(4)) * 60 + float(m.group(5))
+    speed_raw = (m.group(6) or "").strip()
+    speed_clean = "" if speed_raw.upper() == "N/A" else speed_raw
+
+    pct = None
+    eta_sec = None
+    indet = True
+    if total_duration_sec is not None:
+        try:
+            tot_d = float(total_duration_sec)
+            if tot_d > 0:
+                pct = round(min(99.9, max(0.0, (time_sec / tot_d) * 100.0)), 1)
+                indet = False
+                if speed_clean.lower().endswith("x"):
+                    sx = float(speed_clean[:-1])
+                    if sx > 0:
+                        eta_sec = max(0, int(round(max(0.0, tot_d - time_sec) / sx)))
+        except (TypeError, ValueError):
+            pass
+
     return {
         "size_mo": size_mo,
         "time_sec": round(time_sec, 1),
-        "speed": (m.group(6) or "").strip(),
+        "speed": speed_clean,
+        "percent": pct,
+        "downloaded_bytes": dl_bytes,
+        "total_bytes": None,
+        "eta_sec": eta_sec,
+        "indeterminate": indet,
     }
+
+
+def mesurer_taille_dossier(chemin_ou_dossier) -> int:
+    """Calcule la taille totale en octets d'un fichier ou d'un dossier (profondeur <= 2)."""
+    if not chemin_ou_dossier or not os.path.exists(chemin_ou_dossier):
+        return 0
+    if os.path.isfile(chemin_ou_dossier):
+        try:
+            return os.path.getsize(chemin_ou_dossier)
+        except OSError:
+            return 0
+    total = 0
+    try:
+        for entry in os.scandir(chemin_ou_dossier):
+            try:
+                if entry.is_file(follow_symlinks=False):
+                    total += entry.stat(follow_symlinks=False).st_size
+                elif entry.is_dir(follow_symlinks=False):
+                    for sub in os.scandir(entry.path):
+                        try:
+                            if sub.is_file(follow_symlinks=False):
+                                total += sub.stat(follow_symlinks=False).st_size
+                        except OSError:
+                            pass
+            except OSError:
+                pass
+    except OSError:
+        return 0
+    return total
+
+
+class MoniteurDisqueProgression:
+    """
+    Sonde de repli non bloquante : mesure la taille écrite sur disque et la vitesse estimée
+    lorsqu'un outil de téléchargement/remux n'émet pas encore de pourcentage exploitable.
+    Ne produit jamais de fausse barre à 0% (`percent=None, indeterminate=True`).
+    """
+
+    def __init__(
+        self,
+        cible_chemin: str,
+        on_progress: Callable[[dict], None],
+        has_structured_progress: Optional[Callable[[], bool]] = None,
+        interval: float = 1.5,
+    ):
+        self.cible_chemin = cible_chemin
+        self.on_progress = on_progress
+        self.has_structured_progress = has_structured_progress
+        self.interval = max(0.2, float(interval))
+        self._stop = threading.Event()
+        self._thread: Optional[threading.Thread] = None
+
+    def _run(self):
+        samples = deque(maxlen=15)
+        while not self._stop.wait(timeout=self.interval):
+            if self.has_structured_progress is not None:
+                try:
+                    if self.has_structured_progress():
+                        continue
+                except Exception:
+                    pass
+            now_m = time.monotonic()
+            size_b = mesurer_taille_dossier(self.cible_chemin)
+            if size_b <= 0:
+                continue
+            samples.append((now_m, size_b))
+            while len(samples) > 2 and (now_m - samples[0][0]) > 15.0:
+                samples.popleft()
+            speed_str = ""
+            if len(samples) >= 2:
+                dt = samples[-1][0] - samples[0][0]
+                db = samples[-1][1] - samples[0][1]
+                if dt >= 0.5 and db > 0:
+                    mb_s = (db / dt) / (1024.0 * 1024.0)
+                    speed_str = f"{mb_s:.1f} MB/s"
+            try:
+                self.on_progress({
+                    "percent": None,
+                    "speed": speed_str,
+                    "downloaded_bytes": size_b,
+                    "total_bytes": None,
+                    "eta_sec": None,
+                    "indeterminate": True,
+                })
+            except Exception as e:
+                logger.debug(f"[DiskMonitor] Callback error: {e}")
+
+    def __enter__(self):
+        self._thread = threading.Thread(target=self._run, name="DiskProgressMon", daemon=True)
+        self._thread.start()
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        self._stop.set()
+        if self._thread is not None and self._thread.is_alive():
+            self._thread.join(timeout=2.0)
+        return False

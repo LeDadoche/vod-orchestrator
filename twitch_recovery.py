@@ -22,6 +22,7 @@ from process_runner import (
     executer_commande_streamee,
     parser_progression_ffmpeg,
     parser_progression_ytdlp,
+    parser_progression_ytdlp_detaillee,
 )
 
 logger = logging.getLogger("OrchestrateurVOD.Twitch")
@@ -1233,6 +1234,7 @@ class TwitchRecoveryManager:
         registry=None,
         timeout_global=10800,
         timeout_inactivite=300,
+        duree_totale_sec=None,
     ):
         """
         Télécharge une playlist HLS (URL distante ou fichier .m3u8 local unmuté) vers MP4.
@@ -1244,7 +1246,7 @@ class TwitchRecoveryManager:
         def _on_line_ytdlp(ligne):
             if on_progress is None:
                 return
-            prog = parser_progression_ytdlp(ligne)
+            prog = parser_progression_ytdlp_detaillee(ligne)
             if prog:
                 on_progress({"outil": "yt-dlp", **prog})
 
@@ -1254,6 +1256,7 @@ class TwitchRecoveryManager:
             "yt-dlp",
             "--no-warnings",
             "--no-part",
+            "--progress",
             "--newline",
             "--concurrent-fragments", "5",
             "--merge-output-format", "mp4",
@@ -1290,7 +1293,7 @@ class TwitchRecoveryManager:
         def _on_line_ffmpeg(ligne):
             if on_progress is None:
                 return
-            prog = parser_progression_ffmpeg(ligne)
+            prog = parser_progression_ffmpeg(ligne, total_duration_sec=duree_totale_sec)
             if prog:
                 on_progress({"outil": "ffmpeg", **prog})
 
@@ -1385,5 +1388,6 @@ class TwitchRecoveryManager:
             stop_event=stop_event,
             on_progress=on_progress,
             registry=registry,
+            duree_totale_sec=duree_m3u8 if duree_m3u8 and duree_m3u8 > 0 else None,
         )
         return chemin_mp4, True

@@ -50,6 +50,8 @@ from vod_common import (
 )
 import cookie_health
 from discord_notifier import DiscordNotifier, EVENEMENTS_DISCORD_DEFAUT
+from pipeline_tracker import PipelineTracker
+from process_runner import normaliser_progression_pipeline
 from system_health import SystemMetricsCollector, HealthcheckPinger
 
 logger = logging.getLogger("OrchestrateurVOD.WebUI")
@@ -241,17 +243,35 @@ class OcrJobManager:
     with PNG control thumbnail capture.
     """
 
-    def __init__(self, dir_crops_base, chemin_maps, chemin_streamers, chemin_config=None, get_ocr_engine_cb=None):
+    def __init__(
+        self,
+        dir_crops_base,
+        chemin_maps,
+        chemin_streamers,
+        chemin_config=None,
+        get_ocr_engine_cb=None,
+        pipeline_tracker=None,
+        on_pipeline_persist=None,
+    ):
         self.dir_crops_base = dir_crops_base
         self.chemin_maps = chemin_maps
         self.chemin_streamers = chemin_streamers
         self.chemin_config = chemin_config
         self._get_ocr_engine_cb = get_ocr_engine_cb
+        self.pipeline_tracker = pipeline_tracker
+        self._on_pipeline_persist = on_pipeline_persist
         self._lock = threading.Lock()
         self._exec_lock = threading.Lock()
         self._jobs = {}
         self._ordre = []
         self._cache_moteurs_local = {}
+
+    def _persister_pipeline(self):
+        if self._on_pipeline_persist is not None:
+            try:
+                self._on_pipeline_persist()
+            except Exception as e:
+                logger.debug(f"[Web OCR] Pipeline persist skipped: {e}")
 
     def _nettoyer_vieux_dossiers_crops(self, garder=10):
         if not os.path.isdir(self.dir_crops_base):
@@ -374,8 +394,21 @@ class OcrJobManager:
             "capture_crops": bool(capture_crops),
         }
         job_id = self._creer_job("youtube_preview", params)
+        pl_jid = None
+        if self.pipeline_tracker is not None:
+            pl_jid = self.pipeline_tracker.create_job(
+                kind="manual_ocr",
+                streamer=video_id,
+                plateforme="youtube",
+                title=video_id,
+                video_id=video_id,
+                ocr_job_id=job_id,
+                initial_step="fetch_local",
+                initial_detail="Queued",
+            )
 
         def _worker():
+            active_pl_step = "fetch_local"
             with self._exec_lock:
                 self._maj_job(
                     job_id,
@@ -383,6 +416,8 @@ class OcrJobManager:
                     phase="Fetching YouTube metadata...",
                     started_at=datetime.now().isoformat(timespec="seconds"),
                 )
+                if self.pipeline_tracker is not None and pl_jid:
+                    self.pipeline_tracker.start_step(pl_jid, "fetch_local", detail="Fetching YouTube metadata")
                 dossier_tmp = None
                 dossier_debug = os.path.join(self.dir_crops_base, f"web_{job_id}") if params["capture_crops"] else None
                 try:
@@ -393,6 +428,13 @@ class OcrJobManager:
                     titre = snippet.get("title", "")
                     desc_actuelle = snippet.get("description", "")
                     date_vod = extraire_date_vod(titre=titre, published_at=snippet.get("publishedAt", ""))
+                    if self.pipeline_tracker is not None and pl_jid:
+                        self.pipeline_tracker.update_meta(
+                            pl_jid,
+                            title=titre or video_id,
+                            streamer=(titre[:36] if titre else video_id),
+                            url_youtube=f"https://youtu.be/{video_id}",
+                        )
 
                     if params["lang"] == "auto":
                         lang_ocr, fmt_auto = retro_chapitres.deviner_langue_et_format(titre)
@@ -415,17 +457,37 @@ class OcrJobManager:
                                 "profil_utilise": "chapitres_existants",
                                 "date_vod": date_vod,
                             }
+                            if self.pipeline_tracker is not None and pl_jid:
+                                self.pipeline_tracker.complete_step(pl_jid, "fetch_local", detail="Existing description")
+                                active_pl_step = "ocr_scan"
+                                self.pipeline_tracker.start_step(pl_jid, "ocr_scan", detail="Translating existing chapters")
+                                self.pipeline_tracker.complete_step(pl_jid, "ocr_scan", detail=f"{len(lignes)} chapter(s) translated")
 
                     if not bloc:
                         self._maj_job(job_id, phase=f"Light YouTube download ({params['quality']}p)...")
+                        if self.pipeline_tracker is not None and pl_jid:
+                            self.pipeline_tracker.start_step(pl_jid, "fetch_local", detail=f"YouTube {params['quality']}p", auto_close_previous=False)
                         dossier_tmp = tempfile.mkdtemp(prefix=f"ow2_web_{video_id}_")
+
+                        def _on_dl_prog(prog):
+                            if self.pipeline_tracker is not None and pl_jid:
+                                norm = normaliser_progression_pipeline(prog)
+                                if norm:
+                                    self.pipeline_tracker.update_progress(pl_jid, "fetch_local", **norm)
+
                         chemin_vid = retro_chapitres.telecharger_video_legere_yt(
                             video_id,
                             dossier_tmp,
                             quality=params["quality"],
                             chemin_config=self.chemin_config,
+                            on_progress=_on_dl_prog,
                         )
                         self._maj_job(job_id, phase=f"OCR analysis ({lang_ocr}, profile={params['profil']}, date={date_vod or '?'})...")
+                        if self.pipeline_tracker is not None and pl_jid:
+                            sz_mo = round(os.path.getsize(chemin_vid) / (1024 * 1024), 1) if os.path.exists(chemin_vid) else 0.0
+                            self.pipeline_tracker.complete_step(pl_jid, "fetch_local", detail=f"YouTube {params['quality']}p · {sz_mo:.1f} MB")
+                            active_pl_step = "ocr_scan"
+                            self.pipeline_tracker.start_step(pl_jid, "ocr_scan", detail=f"OCR ({lang_ocr})")
 
                         def _on_prog(info):
                             self._maj_job(
@@ -433,6 +495,16 @@ class OcrJobManager:
                                 phase=f"OCR analysis ({info.get('profil', '')}) — {info.get('pct', 0):.1f}%",
                                 progress=info,
                             )
+                            if self.pipeline_tracker is not None and pl_jid:
+                                prof = info.get("profil", "")
+                                maps_n = int(info.get("maps", 0) or 0)
+                                self.pipeline_tracker.update_progress(
+                                    pl_jid,
+                                    "ocr_scan",
+                                    percent=info.get("pct", 0.0),
+                                    indeterminate=False,
+                                    detail=f"{prof} · {maps_n} map(s)" if prof else f"{maps_n} map(s)",
+                                )
 
                         moteur = self._obtenir_moteur_ocr(lang_ocr)
                         res = ow2_chapters.detecter_chapitres_video(
@@ -451,10 +523,17 @@ class OcrJobManager:
                         lignes = res["lignes"]
                         bloc = res["bloc_texte"]
                         stats = res["stats"]
+                        if self.pipeline_tracker is not None and pl_jid:
+                            self.pipeline_tracker.complete_step(
+                                pl_jid,
+                                "ocr_scan",
+                                detail=f"{len(lignes)} chapter(s)" + (f" · {stats.get('profil_utilise')}" if stats.get("profil_utilise") else ""),
+                            )
 
                     nouvelle_desc, remplace = ow2_chapters.mettre_a_jour_description_chapitres(desc_actuelle, bloc)
                     crops = self._lister_crops_job(job_id, dossier_debug)
                     self._nettoyer_vieux_dossiers_crops(garder=10)
+                    identique = (nouvelle_desc == desc_actuelle)
 
                     self._maj_job(
                         job_id,
@@ -473,12 +552,26 @@ class OcrJobManager:
                             "description_actuelle": desc_actuelle,
                             "nouvelle_description": nouvelle_desc,
                             "remplace": remplace,
-                            "identique": (nouvelle_desc == desc_actuelle),
+                            "identique": identique,
                             "snippet_original": snippet,
                             "stats": stats,
                             "crops": crops,
                         },
                     )
+                    if self.pipeline_tracker is not None and pl_jid:
+                        # Archive cleanly as preview_only / up_to_date (never leave zombie active jobs)
+                        self.pipeline_tracker.skip_step(
+                            pl_jid,
+                            "apply_chapters",
+                            detail="Already up to date" if identique else "Preview only",
+                        )
+                        self.pipeline_tracker.finish_job(
+                            pl_jid,
+                            status="done",
+                            outcome="up_to_date" if identique else "preview_only",
+                            detail=f"{len(lignes)} chapter(s)",
+                        )
+                        self._persister_pipeline()
                 except Exception as e:
                     logger.error(f"[Web OCR] YouTube preview failed for {video_id}: {e}", exc_info=True)
                     self._maj_job(
@@ -488,6 +581,16 @@ class OcrJobManager:
                         finished_at=datetime.now().isoformat(timespec="seconds"),
                         error=str(e),
                     )
+                    if self.pipeline_tracker is not None and pl_jid:
+                        self.pipeline_tracker.fail_step(pl_jid, active_pl_step, detail=str(e)[:120])
+                        self.pipeline_tracker.finish_job(
+                            pl_jid,
+                            status="error",
+                            outcome="error",
+                            detail=str(e)[:120],
+                            skip_remaining=True,
+                        )
+                        self._persister_pipeline()
                 finally:
                     if dossier_tmp and os.path.isdir(dossier_tmp):
                         shutil.rmtree(dossier_tmp, ignore_errors=True)
@@ -520,6 +623,19 @@ class OcrJobManager:
             "capture_crops": bool(capture_crops),
         }
         job_id = self._creer_job("local_preview", params)
+        pl_jid = None
+        if self.pipeline_tracker is not None:
+            pl_jid = self.pipeline_tracker.create_job(
+                kind="manual_ocr",
+                streamer=params["nom_fichier"][:36],
+                plateforme="local",
+                title=params["nom_fichier"],
+                filename=params["nom_fichier"],
+                ocr_job_id=job_id,
+                source_path=chemin_abs,
+                initial_step="fetch_local",
+                initial_detail="Queued",
+            )
 
         def _worker():
             with self._exec_lock:
@@ -534,6 +650,10 @@ class OcrJobManager:
                     import ow2_chapters
                     from vod_common import deviner_config_chapitres_depuis_titre
 
+                    if self.pipeline_tracker is not None and pl_jid:
+                        sz_mo = round(os.path.getsize(chemin_abs) / (1024 * 1024), 1) if os.path.exists(chemin_abs) else 0.0
+                        self.pipeline_tracker.complete_step(pl_jid, "fetch_local", detail=f"Local · {sz_mo:.1f} MB")
+
                     if params["lang"] == "auto":
                         lang_ocr, fmt_auto = deviner_config_chapitres_depuis_titre(
                             params["nom_fichier"], self.chemin_streamers
@@ -543,12 +663,25 @@ class OcrJobManager:
                         lang_ocr = params["lang"]
                         fmt = ("ko_en" if lang_ocr == "ko" else "en") if params["format"] == "auto" else params["format"]
 
+                    if self.pipeline_tracker is not None and pl_jid:
+                        self.pipeline_tracker.start_step(pl_jid, "ocr_scan", detail=f"OCR ({lang_ocr})")
+
                     def _on_prog(info):
                         self._maj_job(
                             job_id,
                             phase=f"OCR analysis ({info.get('profil', '')}) — {info.get('pct', 0):.1f}%",
                             progress=info,
                         )
+                        if self.pipeline_tracker is not None and pl_jid:
+                            prof = info.get("profil", "")
+                            maps_n = int(info.get("maps", 0) or 0)
+                            self.pipeline_tracker.update_progress(
+                                pl_jid,
+                                "ocr_scan",
+                                percent=info.get("pct", 0.0),
+                                indeterminate=False,
+                                detail=f"{prof} · {maps_n} map(s)" if prof else f"{maps_n} map(s)",
+                            )
 
                     date_vod = extraire_date_vod(nom_fichier=params["nom_fichier"])
 
@@ -592,6 +725,20 @@ class OcrJobManager:
                             "crops": crops,
                         },
                     )
+                    if self.pipeline_tracker is not None and pl_jid:
+                        self.pipeline_tracker.complete_step(
+                            pl_jid,
+                            "ocr_scan",
+                            detail=f"{len(res['lignes'])} chapter(s)" + (f" · {res['stats'].get('profil_utilise')}" if res["stats"].get("profil_utilise") else ""),
+                        )
+                        self.pipeline_tracker.skip_step(pl_jid, "apply_chapters", detail="Preview only")
+                        self.pipeline_tracker.finish_job(
+                            pl_jid,
+                            status="done",
+                            outcome="preview_only",
+                            detail=f"{len(res['lignes'])} chapter(s)",
+                        )
+                        self._persister_pipeline()
                 except Exception as e:
                     logger.error(f"[Web OCR] Local preview failed for {chemin_abs}: {e}", exc_info=True)
                     self._maj_job(
@@ -601,6 +748,16 @@ class OcrJobManager:
                         finished_at=datetime.now().isoformat(timespec="seconds"),
                         error=str(e),
                     )
+                    if self.pipeline_tracker is not None and pl_jid:
+                        self.pipeline_tracker.fail_step(pl_jid, "ocr_scan", detail=str(e)[:120])
+                        self.pipeline_tracker.finish_job(
+                            pl_jid,
+                            status="error",
+                            outcome="error",
+                            detail=str(e)[:120],
+                            skip_remaining=True,
+                        )
+                        self._persister_pipeline()
 
         threading.Thread(target=_worker, name=f"WebOCR-{job_id}", daemon=True).start()
         return job_id
@@ -726,13 +883,38 @@ class WebUIContext:
             from ow2_chapters import MoteurOCR
             return MoteurOCR(lang=lang_ocr)
 
+        if self.orch is not None and hasattr(self.orch, "pipeline_tracker"):
+            self.pipeline_tracker = self.orch.pipeline_tracker
+            self._persist_pipeline_cb = getattr(self.orch, "sauvegarder_etat", None)
+        else:
+            self.pipeline_tracker = PipelineTracker()
+            try:
+                etat_init, _ = lire_json_avec_secours(self.fichier_state, autoriser_backup=True, type_attendu=dict)
+                if isinstance(etat_init, dict):
+                    self.pipeline_tracker.load_history_from_state(etat_init.get("pipeline_history", []))
+            except Exception:
+                pass
+            self._persist_pipeline_cb = None
+
         self.ocr_jobs = OcrJobManager(
             dir_crops_base=self.dir_debug_crops,
             chemin_maps=self.fichier_maps,
             chemin_streamers=self.fichier_streamers,
             chemin_config=self.fichier_config,
             get_ocr_engine_cb=_get_ocr_engine,
+            pipeline_tracker=self.pipeline_tracker,
+            on_pipeline_persist=self._persist_pipeline_cb,
         )
+
+    def persister_pipeline_si_possible(self):
+        if self._persist_pipeline_cb is not None:
+            try:
+                self._persist_pipeline_cb()
+            except Exception as e:
+                logger.debug(f"[Web UI] Pipeline persist failed: {e}")
+
+    def obtenir_snapshot_pipeline(self):
+        return self.pipeline_tracker.export_snapshot()
 
     def lire_config(self):
         cfg = {cle: defaut for cle, (_t, defaut) in CLES_CONFIG_EDITABLES.items()}
@@ -794,7 +976,10 @@ class WebUIContext:
                 "quota_youtube": self.quota_tracker.obtenir_resume(maintenant=maintenant),
                 "espace_disque": obtenir_espace_disque(self.base_dir),
                 "sous_processus_actifs": [],
+                "pipeline_jobs": self.pipeline_tracker.export_snapshot(now=maintenant),
             }
+        if "pipeline_jobs" not in snap:
+            snap["pipeline_jobs"] = self.pipeline_tracker.export_snapshot()
         snap["ocr_jobs"] = self.ocr_jobs.lister_jobs()[:10]
         if "maps_sans_ko" not in snap:
             try:
@@ -1821,6 +2006,9 @@ def _creer_handler(ctx: WebUIContext):
             self.end_headers()
 
             dernier_id = max(0, int(since_id))
+            dernier_pipeline_rev = ctx.pipeline_tracker.get_revision()
+            dernier_pipeline_push = 0.0
+            dernier_keepalive = time.monotonic()
             try:
                 # Immediately confirm stream open (prevents mobile clients from stalling before first event)
                 self.wfile.write(b": connected\n\n")
@@ -1831,28 +2019,46 @@ def _creer_handler(ctx: WebUIContext):
                     self.wfile.write(payload.encode("utf-8"))
                 self.wfile.flush()
 
-                # Real-time loop
+                # Real-time loop (logs + throttled event: pipeline updates)
                 while not ctx.stop_event.is_set():
                     if ctx.orch is not None and ctx.orch.stop_event.is_set():
                         break
                     if ctx.orch is not None and hasattr(ctx.orch, "ring_log_handler"):
-                        nouveaux = ctx.orch.ring_log_handler.attendre_nouveaux(dernier_id, timeout=1.5)
+                        nouveaux = ctx.orch.ring_log_handler.attendre_nouveaux(dernier_id, timeout=0.45)
                     else:
-                        ctx.stop_event.wait(1.5)
+                        ctx.pipeline_tracker.wait_for_change(dernier_pipeline_rev, timeout=0.45)
                         nouveaux = []
 
                     if ctx.stop_event.is_set():
                         break
 
+                    envoye = False
                     if nouveaux:
                         for entry in nouveaux:
                             dernier_id = max(dernier_id, entry["id"])
                             payload = f"id: {entry['id']}\ndata: {json.dumps(entry, ensure_ascii=False)}\n\n"
                             self.wfile.write(payload.encode("utf-8"))
+                        envoye = True
+
+                    maintenant_m = time.monotonic()
+                    rev_courant = ctx.pipeline_tracker.get_revision()
+                    if rev_courant != dernier_pipeline_rev and (
+                        dernier_pipeline_push == 0.0 or (maintenant_m - dernier_pipeline_push) >= 0.75
+                    ):
+                        snap_pl = ctx.obtenir_snapshot_pipeline()
+                        pl_payload = f"event: pipeline\ndata: {json.dumps(snap_pl, ensure_ascii=False)}\n\n"
+                        self.wfile.write(pl_payload.encode("utf-8"))
+                        dernier_pipeline_rev = snap_pl["revision"]
+                        dernier_pipeline_push = maintenant_m
+                        envoye = True
+
+                    if envoye:
+                        dernier_keepalive = maintenant_m
                         self.wfile.flush()
-                    else:
+                    elif (maintenant_m - dernier_keepalive) >= 1.5:
                         self.wfile.write(b": keepalive\n\n")
                         self.wfile.flush()
+                        dernier_keepalive = maintenant_m
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
                 return
 
@@ -2530,6 +2736,20 @@ def _creer_handler(ctx: WebUIContext):
 
                     chemin_backup = retro_chapitres.sauvegarder_backup_description(video_id, snippet, nouvelle_desc)
                     retro_chapitres.appliquer_description_youtube(youtube, video_id, snippet, nouvelle_desc)
+                    nb_ch = len([l for l in bloc_chapitres.splitlines() if l.strip()])
+                    pl_jid = ctx.pipeline_tracker.find_latest_ocr_for_video(video_id)
+                    if pl_jid:
+                        ctx.pipeline_tracker.update_completed_step(
+                            pl_jid,
+                            "apply_chapters",
+                            status="done",
+                            detail=f"Applied {nb_ch} chapter(s) to {video_id}",
+                            outcome="applied",
+                            done_detail=f"Applied ({video_id})",
+                            video_id=video_id,
+                            url_youtube=f"https://youtu.be/{video_id}",
+                        )
+                        ctx.persister_pipeline_si_possible()
                     logger.info(f"[Web OCR] Chapters applied on YouTube ({video_id}) | Backup: {os.path.basename(chemin_backup)}")
                     self._envoyer_json({
                         "ok": True,
@@ -2548,6 +2768,18 @@ def _creer_handler(ctx: WebUIContext):
                         body.get("chemin_video", ""),
                         body.get("bloc_chapitres", ""),
                     )
+                    chemin_abs = os.path.abspath(os.path.expanduser(str(body.get("chemin_video") or "").strip()))
+                    pl_jid = ctx.pipeline_tracker.find_latest_ocr_for_path(chemin_abs)
+                    if pl_jid:
+                        ctx.pipeline_tracker.update_completed_step(
+                            pl_jid,
+                            "apply_chapters",
+                            status="done",
+                            detail=f"Saved {os.path.basename(cache_path)}",
+                            outcome="cached",
+                            done_detail="Cache saved",
+                        )
+                        ctx.persister_pipeline_si_possible()
                     logger.info(f"[Web OCR] Chapter cache saved: {os.path.basename(cache_path)}")
                     self._envoyer_json({"ok": True, "cache_path": os.path.basename(cache_path)})
                 except Exception as e:

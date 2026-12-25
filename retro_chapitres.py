@@ -36,7 +36,7 @@ from vod_common import (
     valider_video_id_youtube,
     verifier_permissions_secrets,
 )
-from process_runner import executer_commande_streamee
+from process_runner import executer_commande_streamee, parser_progression_ytdlp_detaillee
 
 logger = logging.getLogger("OrchestrateurVOD.RetroChapitres")
 
@@ -355,6 +355,7 @@ def telecharger_video_legere_yt(
     cookies_file=None,
     cookies_browser=None,
     chemin_config=None,
+    on_progress=None,
 ):
     """
     Télécharge uniquement le flux vidéo (sans audio) le plus léger en 720p (ou 480p/360p).
@@ -429,8 +430,16 @@ def telecharger_video_legere_yt(
             f"[Light DL] Attempt {num_essai}/{len(strategies)} ({nom_strat}, {q}p video-only, auth={cookies_label}) "
             f"for {video_id}..."
         )
+        def _on_line_ytdlp(ligne):
+            if on_progress is None:
+                return
+            prog = parser_progression_ytdlp_detaillee(ligne)
+            if prog:
+                on_progress(prog)
+
         res = executer_commande_streamee(
             cmd,
+            on_line=_on_line_ytdlp if on_progress else None,
             timeout_global=1800,
             timeout_inactivite=120,
             label=f"yt-dlp-retro-{video_id}",
