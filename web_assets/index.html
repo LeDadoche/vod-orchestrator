@@ -104,16 +104,45 @@
   .btn {
     background: var(--panel2); color: var(--text); border: 1px solid var(--border);
     padding: 6px 12px; border-radius: 7px; cursor: pointer; font-size: 13px; font-weight: 600;
-    display: inline-flex; align-items: center; gap: 6px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    white-space: nowrap;
+    transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, opacity 160ms ease, transform 120ms ease;
   }
-  .btn:hover { border-color: var(--accent); }
+  .btn:hover:not(:disabled) { border-color: var(--accent); }
+  .btn:active:not(:disabled) { transform: translateY(0.5px); }
   .btn:disabled { opacity: .45; cursor: not-allowed; }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .btn.primary:hover { background: var(--accent-hover); }
+  .btn.primary:hover:not(:disabled) { background: var(--accent-hover); }
   .btn.success { background: #1e8449; border-color: #27ae60; color: #fff; }
   .btn.warn { background: #9a6007; border-color: var(--orange); color: #fff; }
   .btn.danger { background: #922b21; border-color: var(--red); color: #fff; }
   .btn.sm { padding: 4px 10px; font-size: 12px; }
+  .btn-icon {
+    width: 14px; height: 14px; flex: 0 0 14px;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .btn-icon svg { width: 14px; height: 14px; display: block; }
+  .btn-lbl { display: inline-block; }
+  @keyframes btn-spin { to { transform: rotate(360deg); } }
+  .btn.is-loading { cursor: progress; }
+  .btn.is-loading:disabled { opacity: .78; }
+  .btn.is-loading .btn-spin { animation: btn-spin 700ms linear infinite; }
+  .btn.is-success {
+    background: rgba(46, 204, 113, .14);
+    border-color: rgba(46, 204, 113, .52);
+    color: #82e0aa;
+  }
+  .btn.primary.is-success, .btn.success.is-success {
+    background: #1e8449; border-color: #27ae60; color: #fff;
+  }
+  .btn.is-error {
+    background: rgba(231, 76, 60, .14);
+    border-color: rgba(231, 76, 60, .55);
+    color: #f59b94;
+  }
+  .btn.primary.is-error, .btn.danger.is-error {
+    background: #922b21; border-color: var(--red); color: #fff;
+  }
   .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px; }
   .toolbar input[type="text"] { width: auto; height: 34px; padding: 0 10px; }
   .toolbar select { width: auto; height: 34px; padding: 0 30px 0 10px; background-position: right 10px center; }
@@ -199,13 +228,43 @@
     background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
     max-width: 860px; width: 100%; max-height: 90vh; overflow-y: auto; padding: 20px 24px;
   }
-  .toast {
-    position: fixed; bottom: 16px; right: 16px; background: var(--panel2); border: 1px solid var(--accent);
-    color: var(--text); padding: 10px 16px; border-radius: 8px; z-index: 80; display: none; max-width: 420px;
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
+  .toast-stack {
+    position: fixed; bottom: 16px; right: 16px; z-index: 80;
+    display: flex; flex-direction: column; gap: 8px;
+    max-width: 400px; width: calc(100vw - 32px); pointer-events: none;
   }
-  .toast.err { border-color: var(--red); }
-  .toast.ok { border-color: var(--green); }
+  .toast-item {
+    background: var(--panel2); border: 1px solid var(--border); border-left: 3px solid var(--accent);
+    color: var(--text); padding: 9px 12px; border-radius: 8px;
+    display: flex; align-items: flex-start; gap: 9px; pointer-events: auto;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, .28);
+    font-size: 13px; line-height: 1.4;
+    opacity: 0; transform: translateY(6px);
+    transition: opacity 160ms ease, transform 160ms ease;
+  }
+  .toast-item.show { opacity: 1; transform: translateY(0); }
+  .toast-item.hide { opacity: 0; transform: translateY(4px); }
+  .toast-item.ok { border-left-color: var(--green); }
+  .toast-item.err { border-left-color: var(--red); }
+  .toast-item.warn { border-left-color: var(--orange); }
+  .toast-item.info { border-left-color: var(--accent); }
+  .toast-icon {
+    width: 15px; height: 15px; flex: 0 0 15px; margin-top: 2px;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .toast-item.ok .toast-icon { color: var(--green); }
+  .toast-item.err .toast-icon { color: var(--red); }
+  .toast-item.warn .toast-icon { color: var(--orange); }
+  .toast-item.info .toast-icon { color: var(--accent); }
+  .toast-msg { flex: 1 1 auto; min-width: 0; word-break: break-word; }
+  .toast-close {
+    background: transparent; border: none; color: var(--muted); cursor: pointer;
+    padding: 2px; margin: -2px -4px -2px 0; border-radius: 4px;
+    width: 22px; height: 22px; flex: 0 0 22px;
+    display: inline-flex; align-items: center; justify-content: center;
+    transition: color 150ms ease, background-color 150ms ease;
+  }
+  .toast-close:hover { color: var(--text); background: rgba(255, 255, 255, .06); }
 
   .cfg-section {
     background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
@@ -363,9 +422,15 @@
     .toolbar { gap: 6px; }
     .toolbar input[type="text"], .toolbar select { min-width: 0 !important; flex: 1 1 140px; max-width: 100%; }
     .modal { padding: 16px; max-height: 92vh; }
-    .toast { left: 12px; right: 12px; bottom: 12px; max-width: none; }
+    .toast-stack { left: 12px; right: 12px; bottom: 12px; width: auto; max-width: none; }
     .disc-ev-head { flex-direction: column; align-items: stretch; }
     .disc-ev-controls { justify-content: flex-start; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .btn, .toast-item, .toast-close, .crop-card { transition: none !important; }
+    .btn:active:not(:disabled), .toast-item, .toast-item.show, .toast-item.hide { transform: none !important; }
+    .btn.is-loading .btn-spin, .dot.live { animation: none !important; }
   }
 
   /* Twitch recovery sources list (Configuration) */
@@ -414,12 +479,12 @@
   <!-- ==================== 1. DASHBOARD ==================== -->
   <section id="tab-dashboard" class="tab-panel active">
     <div class="toolbar">
-      <button id="btn-pause-uploads" class="btn success" onclick="togglePauseUploads()" data-i18n="actions.uploads_active">Uploads active</button>
+      <button id="btn-pause-uploads" class="btn success" onclick="togglePauseUploads(this)" data-i18n="actions.uploads_active">Uploads active</button>
       <span class="lbl-row">
-        <button id="btn-drain-mode" class="btn" onclick="toggleModeDrain()" data-i18n="actions.drain_mode">Stop after lives</button>
+        <button id="btn-drain-mode" class="btn" onclick="toggleModeDrain(this)" data-i18n="actions.drain_mode">Stop after lives</button>
         <button type="button" class="tip" tabindex="0" data-i18n-aria-label="common.help" aria-label="Help" data-i18n-tip="dashboard.drain_tip" data-tip="Blocks new captures and catch-ups, lets ongoing live recordings finish, then sends a Discord alert once safe to restart.">?</button>
       </span>
-      <button class="btn" onclick="triggerCatchup()" data-i18n="actions.run_catchup">Run catch-up</button>
+      <button class="btn" onclick="triggerCatchup(this)" data-i18n="actions.run_catchup">Run catch-up</button>
       <span id="dash-feux" class="kpi-sub"></span>
     </div>
     <div id="dash-auth-banner" class="card" style="display:none; border-color: rgba(243,156,18,.5); padding:10px 14px; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;"></div>
@@ -503,7 +568,7 @@
             <option value="40">40</option>
           </select>
         </label>
-        <button id="btn-cu-scan" class="btn primary" onclick="scannerVodsCatchup()" data-i18n="actions.scan_vods">Scan VODs</button>
+        <button id="btn-cu-scan" class="btn primary" onclick="scannerVodsCatchup(this)" data-i18n="actions.scan_vods">Scan VODs</button>
         <span id="cu-status-run" class="kpi-sub"></span>
       </div>
     </div>
@@ -521,7 +586,7 @@
           <button class="btn sm" onclick="cocherToutesVodsDisponibles(true)" data-i18n="actions.select_catchup">Select available</button>
           <button class="btn sm" onclick="cocherToutesVodsDisponibles(false)" data-i18n="actions.uncheck_all">Deselect all</button>
         </div>
-        <button id="btn-cu-run" class="btn success" onclick="lancerRattrapageSelection()" disabled>Catch up selection (0)</button>
+        <button id="btn-cu-run" class="btn success" onclick="lancerRattrapageSelection(this)" disabled>Catch up selection (0)</button>
       </div>
       <div id="cu-table-box"><div class="empty" data-i18n="vods.empty_scan_prompt">Select 'Scan VODs' to list available replays.</div></div>
     </div>
@@ -537,9 +602,9 @@
             <option value="vod_recuperee" data-i18n="vods.type_recovered_vod">Recovered VOD</option>
             <option value="recording" data-i18n="vods.type_recording">Live recording</option>
           </select>
-          <button id="btn-yt-sync" class="btn sm primary" onclick="synchroniserYouTubeCatalog()" data-i18n="actions.sync_youtube">Sync YouTube</button>
-          <button id="btn-yt-purge" class="btn sm danger" style="display:none;" onclick="purgerSupprimeesYouTube()"></button>
-          <button class="btn sm" onclick="chargerCatalogVods()" data-i18n="common.refresh">Refresh</button>
+          <button id="btn-yt-sync" class="btn sm primary" onclick="synchroniserYouTubeCatalog(this)" data-i18n="actions.sync_youtube">Sync YouTube</button>
+          <button id="btn-yt-purge" class="btn sm danger" style="display:none;" onclick="purgerSupprimeesYouTube(this)"></button>
+          <button class="btn sm" onclick="chargerCatalogVods(this)" data-i18n="common.refresh">Refresh</button>
         </div>
       </div>
       <div id="cat-table-box"><div class="empty" data-i18n="vods.catalog_loading">Loading centralized tracking...</div></div>
@@ -562,7 +627,7 @@
             <option value="twitch_hidden" data-i18n="vods.history_source_twitch_hidden">Twitch hidden</option>
             <option value="autre" data-i18n="common.other">Other</option>
           </select>
-          <button class="btn sm" onclick="chargerHistoriqueVods()" data-i18n="common.refresh">Refresh</button>
+          <button class="btn sm" onclick="chargerHistoriqueVods(this)" data-i18n="common.refresh">Refresh</button>
         </div>
       </div>
       <div id="hist-box"><div class="empty" data-i18n="vods.history_loading">Loading history...</div></div>
@@ -581,7 +646,7 @@
         <button class="btn sm hl-win-btn" data-min="5" onclick="changerFenetreHealth(5)" data-i18n="health.win_5m">5 min</button>
         <button class="btn sm hl-win-btn" data-min="15" onclick="changerFenetreHealth(15)" data-i18n="health.win_15m">15 min</button>
         <button class="btn sm primary hl-win-btn" data-min="60" onclick="changerFenetreHealth(60)" data-i18n="health.win_1h">1 hour</button>
-        <button class="btn sm" onclick="rafraichirHealth()" data-i18n="common.refresh">Refresh</button>
+        <button class="btn sm" onclick="rafraichirHealth(this)" data-i18n="common.refresh">Refresh</button>
       </div>
     </div>
 
@@ -611,7 +676,7 @@
         <div id="hl-val-hc" class="kpi-val" style="font-size:16px;">—</div>
         <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:4px;">
           <span id="hl-sub-hc" class="kpi-sub">—</span>
-          <button class="btn sm" onclick="testerHealthcheck()" data-i18n="actions.ping_test">Test ping</button>
+          <button class="btn sm" onclick="testerHealthcheck(this)" data-i18n="actions.ping_test">Test ping</button>
         </div>
       </div>
     </div>
@@ -666,7 +731,7 @@
           <strong style="font-size:15px;" data-i18n="health.tools_title">Updates: yt-dlp &amp; streamlink</strong>
           <button type="button" class="tip" tabindex="0" data-i18n-aria-label="common.help" aria-label="Help" data-i18n-tip="health.tools_tip" data-tip="Inspects GitHub release notes before updating, ensures no live recording or download is active, and rolls back automatically on failure.">?</button>
         </span>
-        <button id="btn-tools-check" class="btn primary sm" onclick="verifierMajOutils(true)" data-i18n="actions.check_updates">Check updates</button>
+        <button id="btn-tools-check" class="btn primary sm" onclick="verifierMajOutils(true, this)" data-i18n="actions.check_updates">Check updates</button>
       </div>
       <div id="tools-box" class="grid-2"><div class="empty" data-i18n="health.tools_empty_prompt">Select 'Check updates' to compare local versions against GitHub.</div></div>
     </div>
@@ -707,7 +772,7 @@
         <button class="btn primary sm ocr-sub-btn" data-sub="yt" data-i18n="ocr.sub_youtube">YouTube video</button>
         <button class="btn sm ocr-sub-btn" data-sub="local" data-i18n="ocr.sub_local">Local VOD</button>
         <button class="btn sm ocr-sub-btn" data-sub="img" data-i18n="ocr.sub_screenshot">Screenshot test</button>
-        <button class="btn sm" style="margin-left:auto;" onclick="syncMapsOverfast()" data-i18n="actions.sync_maps_overfast">Sync OverFast Maps</button>
+        <button class="btn sm" style="margin-left:auto;" onclick="syncMapsOverfast(this)" data-i18n="actions.sync_maps_overfast">Sync OverFast Maps</button>
       </div>
 
       <!-- Mode A: YouTube -->
@@ -756,7 +821,7 @@
           <label class="check-row"><input id="ocr-yt-crops" type="checkbox" checked> <span data-i18n="ocr.capture_crops">Control thumbnails</span> <button type="button" class="tip" tabindex="0" data-i18n-aria-label="common.help" aria-label="Help" data-i18n-tip="ocr.capture_crops_tip" data-tip="Saves a PNG thumbnail of each analyzed region for visual verification.">?</button></label>
         </div>
         <div style="margin-top:12px; display:flex; align-items:center; gap:4px;">
-          <button class="btn primary" onclick="lancerPreviewYouTube()" data-i18n="actions.start_ocr_preview">Run OCR preview</button>
+          <button class="btn primary" onclick="lancerPreviewYouTube(this)" data-i18n="actions.start_ocr_preview">Run OCR preview</button>
           <button type="button" class="tip" tabindex="0" data-i18n-aria-label="common.help" aria-label="Help" data-i18n-tip="ocr.preview_only_tip" data-tip="Preview only. Nothing is modified on YouTube until 'Apply on YouTube' is confirmed.">?</button>
         </div>
       </div>
@@ -804,8 +869,8 @@
           <label class="check-row"><input id="ocr-loc-crops" type="checkbox" checked> <span data-i18n="ocr.capture_crops">Control thumbnails</span></label>
         </div>
         <div style="margin-top:12px; display:flex; gap:8px;">
-          <button class="btn primary" onclick="lancerPreviewLocal()" data-i18n="actions.analyze_local_vod">Analyze local VOD</button>
-          <button class="btn" onclick="chargerVideosLocales()" data-i18n="actions.refresh_list">Refresh list</button>
+          <button class="btn primary" onclick="lancerPreviewLocal(this)" data-i18n="actions.analyze_local_vod">Analyze local VOD</button>
+          <button class="btn" onclick="chargerVideosLocales(this)" data-i18n="actions.refresh_list">Refresh list</button>
         </div>
       </div>
 
@@ -865,7 +930,7 @@
     <div class="card">
       <div class="toolbar" style="justify-content:space-between; margin-bottom:12px;">
         <h3 class="lbl-row" style="margin:0;"><span data-i18n="ocr.desc_backups_title">YouTube description backups</span> <span id="ocr-bkp-cnt" class="badge">0</span> <button type="button" class="tip" tabindex="0" data-i18n-aria-label="common.help" aria-label="Help" data-i18n-tip="ocr.desc_backups_tip" data-tip="JSON backups created before each chapter update on YouTube. Allows restoring the original description in one click.">?</button></h3>
-        <button class="btn sm" onclick="chargerBackupsDescriptions()" data-i18n="common.refresh">Refresh</button>
+        <button class="btn sm" onclick="chargerBackupsDescriptions(this)" data-i18n="common.refresh">Refresh</button>
       </div>
       <div id="ocr-bkp-box"><div class="empty" data-i18n="ocr.desc_backups_empty">No description backup found.</div></div>
     </div>
@@ -875,7 +940,7 @@
   <section id="tab-streamers" class="tab-panel">
     <div class="toolbar">
       <button class="btn primary" onclick="ouvrirModalStreamer(null)" data-i18n="actions.add_streamer">+ Add streamer</button>
-      <button class="btn" onclick="chargerStreamers()" data-i18n="common.refresh">Refresh</button>
+      <button class="btn" onclick="chargerStreamers(this)" data-i18n="common.refresh">Refresh</button>
       <input id="st-filter-q" type="text" data-i18n-placeholder="streamers.search_placeholder" placeholder="Search streamer..." data-i18n-aria-label="streamers.search_aria" aria-label="Search streamer" style="min-width:220px;" oninput="rendreStreamers()">
       <select id="st-filter-ptf" data-i18n-aria-label="streamers.filter_platform_aria" aria-label="Filter by platform" onchange="rendreStreamers()">
         <option value="all" data-i18n="streamers.all_platforms">All platforms</option>
@@ -902,7 +967,7 @@
         <input id="cfg-search" type="text" data-i18n-placeholder="config.search_placeholder" placeholder="Search setting, Discord, Twitch, backup..." data-i18n-aria-label="config.search_aria" aria-label="Search configuration" style="min-width:260px; flex:0 1 340px;" oninput="filtrerConfiguration()">
         <span id="cfg-search-count" class="kpi-sub"></span>
       </div>
-      <button class="btn primary" onclick="sauvegarderConfig()" data-i18n="actions.save_all">Save all</button>
+      <button class="btn primary" onclick="sauvegarderConfig(this)" data-i18n="actions.save_all">Save all</button>
     </div>
 
     <div class="subtabs" id="cfg-subtabs">
@@ -925,9 +990,9 @@
           <h3 class="lbl-row"><span data-i18n="discord.title">Discord notifications</span> <button type="button" class="tip" tabindex="0" data-i18n-aria-label="common.help" aria-label="Help" data-i18n-tip="discord.tip" data-tip="Webhook URLs (discord_webhook_uploads and discord_webhook_alertes) remain stored in secrets.json.">?</button></h3>
           <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
             <span id="cfg-discord-badge" class="badge unlisted" data-i18n="discord.checking">Checking...</span>
-            <button class="btn sm" onclick="testerDiscord('alertes')" data-i18n="actions.test_alerts">Test #alerts</button>
-            <button class="btn sm" onclick="testerDiscord('uploads')" data-i18n="actions.test_uploads">Test #uploads</button>
-            <button class="btn primary sm" onclick="sauvegarderDiscord(false)" data-i18n="actions.save_discord">Save Discord</button>
+            <button class="btn sm" onclick="testerDiscord('alertes', this)" data-i18n="actions.test_alerts">Test #alerts</button>
+            <button class="btn sm" onclick="testerDiscord('uploads', this)" data-i18n="actions.test_uploads">Test #uploads</button>
+            <button class="btn primary sm" onclick="sauvegarderDiscord(false, this)" data-i18n="actions.save_discord">Save Discord</button>
           </div>
         </div>
         <div id="config-sec-discord"></div>
@@ -942,7 +1007,7 @@
               <input id="tw-test-login" type="text" spellcheck="false" autocomplete="off" data-i18n-placeholder="twitch.test_login_placeholder" placeholder="e.g. lowlessxd" style="width:130px; height:30px; padding:4px 8px; font-size:12px;">
             </label>
             <span id="cfg-tw-src-badge" class="badge unlisted" data-i18n="common.loading">Loading...</span>
-            <button class="btn primary sm" onclick="sauvegarderSourcesTwitch(false)" data-i18n="actions.save_sources">Save sources</button>
+            <button class="btn primary sm" onclick="sauvegarderSourcesTwitch(false, this)" data-i18n="actions.save_sources">Save sources</button>
           </div>
         </div>
         <div id="config-sec-twitch-sources"></div>
@@ -976,7 +1041,7 @@
           <span id="cfg-backup-badge" class="badge unlisted" data-i18n="config.backup_none">No backup</span>
         </div>
         <div class="toolbar" style="margin-bottom:8px;">
-          <button class="btn primary sm" onclick="lancerBackupCritique(true)" data-i18n="actions.create_save_backup">Create &amp; save</button>
+          <button class="btn primary sm" onclick="lancerBackupCritique(true, this)" data-i18n="actions.create_save_backup">Create &amp; save</button>
           <button class="btn sm" onclick="document.getElementById('bkp-import-file').click()" data-i18n="actions.import_backup">Import (.tar.gz)</button>
           <input id="bkp-import-file" type="file" accept=".tar.gz,.tgz,application/gzip" style="display:none;" onchange="importerBackupCritique(this)">
           <label class="check-row" style="min-height:30px; padding:0; font-size:12px;">
@@ -991,7 +1056,7 @@
     </div>
 
     <div style="display:flex; justify-content:flex-end; margin-top:8px;">
-      <button class="btn primary" onclick="sauvegarderConfig()" data-i18n="actions.save_all">Save all</button>
+      <button class="btn primary" onclick="sauvegarderConfig(this)" data-i18n="actions.save_all">Save all</button>
     </div>
   </section>
 </main>
@@ -1060,7 +1125,7 @@
     </div>
     <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:16px;">
       <button class="btn" onclick="fermerModal('modal-streamer')" data-i18n="common.cancel">Cancel</button>
-      <button class="btn primary" onclick="enregistrerStreamer()" data-i18n="common.save">Save</button>
+      <button class="btn primary" onclick="enregistrerStreamer(this)" data-i18n="common.save">Save</button>
     </div>
   </div>
 </div>
@@ -1078,7 +1143,7 @@
 
 <div id="floating-tip" role="tooltip"></div>
 <div id="chart-tooltip" class="chart-tip"></div>
-<div id="toast" class="toast"></div>
+<div id="toast-stack" class="toast-stack" role="region" aria-live="polite" aria-atomic="false"></div>
 
 <script src="/i18n.js"></script>
 <script>
@@ -1164,13 +1229,197 @@ function fmtDur(sec) {
   const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
   return h > 0 ? `${h}h${String(m).padStart(2,'0')}m${String(s).padStart(2,'0')}s` : `${m}m${String(s).padStart(2,'0')}s`;
 }
-function toast(msg, type='ok') {
-  const el = document.getElementById('toast');
-  el.textContent = msg;
-  el.className = `toast ${type}`;
-  el.style.display = 'block';
-  clearTimeout(toast._t);
-  toast._t = setTimeout(() => { el.style.display = 'none'; }, 4200);
+const BTN_SVG = {
+  spinner: '<svg class="btn-spin" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="8" cy="8" r="5.5" opacity=".25"/><path d="M13.5 8a5.5 5.5 0 0 0-5.5-5.5"/></svg>',
+  refresh: '<svg class="btn-spin" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.45-3.72"/><path d="M13.5 2.75v2.75h-2.75"/></svg>',
+  check: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 8.4l3.1 3.1 6.5-6.8"/></svg>',
+  error: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>',
+};
+
+const TOAST_SVG = {
+  ok: '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.25" opacity=".28"/><path d="M5 8.3l2 2 4.2-4.4"/></svg>',
+  err: '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.25" opacity=".28"/><path d="M5.7 5.7l4.6 4.6M10.3 5.7l-4.6 4.6"/></svg>',
+  warn: '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.2L14.2 13H1.8L8 2.2z"/><path d="M8 6.4v3.1M8 11.4h.01"/></svg>',
+  info: '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.25"/><path d="M8 7.3v3.7M8 4.9h.01"/></svg>',
+  close: '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>',
+};
+
+const _activeFeedbackBtns = new Set();
+
+function _restoreBtnFeedback(btn, keepContent=false) {
+  if (!btn) return;
+  clearTimeout(btn._fbTimer);
+  btn.classList.remove('is-loading', 'is-success', 'is-error');
+  btn.removeAttribute('aria-busy');
+  delete btn.dataset.fbBusy;
+  if (!keepContent && btn._fbOrigHtml !== undefined) {
+    btn.innerHTML = btn._fbOrigHtml;
+  }
+  if (btn._fbSavedMinW !== undefined) {
+    btn.style.minWidth = btn._fbSavedMinW;
+  }
+  delete btn._fbOrigHtml;
+  delete btn._fbOrigLabel;
+  delete btn._fbSavedMinW;
+  delete btn._fbTimer;
+  _activeFeedbackBtns.delete(btn);
+}
+
+function _clearAllBtnFeedback() {
+  Array.from(_activeFeedbackBtns).forEach(btn => {
+    if (btn.dataset.fbBusy === '1') return;
+    _restoreBtnFeedback(btn, btn.hasAttribute('data-i18n'));
+  });
+}
+
+async function withButtonFeedback(btn, asyncFn, opts={}) {
+  const isEl = btn && typeof btn === 'object' && btn.nodeType === 1;
+  if (!isEl) {
+    try {
+      return await asyncFn();
+    } catch (err) {
+      if (opts.errorToast !== false && err && err.message) toast(err.message, 'err');
+      if (opts.rethrow) throw err;
+      return undefined;
+    }
+  }
+  if (btn.dataset.fbBusy === '1') return undefined;
+  clearTimeout(btn._fbTimer);
+
+  if (btn._fbOrigHtml === undefined) {
+    btn._fbOrigHtml = btn.innerHTML;
+    btn._fbOrigLabel = btn.textContent.trim();
+  }
+  if (btn._fbSavedMinW === undefined) {
+    const rect = btn.getBoundingClientRect();
+    if (rect.width > 0) {
+      btn._fbSavedMinW = btn.style.minWidth || '';
+      btn.style.minWidth = `${Math.ceil(rect.width)}px`;
+    }
+  }
+
+  _activeFeedbackBtns.add(btn);
+  btn.dataset.fbBusy = '1';
+  btn.disabled = true;
+  btn.setAttribute('aria-busy', 'true');
+  btn.classList.remove('is-success', 'is-error');
+  btn.classList.add('is-loading');
+
+  const iconSvg = opts.mode === 'refresh' ? BTN_SVG.refresh : BTN_SVG.spinner;
+  const loadingLbl = opts.loadingText || btn._fbOrigLabel;
+  btn.innerHTML = `<span class="btn-icon" aria-hidden="true">${iconSvg}</span><span class="btn-lbl">${esc(loadingLbl)}</span>`;
+
+  try {
+    const res = await asyncFn();
+    delete btn.dataset.fbBusy;
+    btn.removeAttribute('aria-busy');
+    btn.classList.remove('is-loading');
+
+    if (res && res.__fbCancel) {
+      btn.disabled = false;
+      _restoreBtnFeedback(btn, false);
+      return res;
+    }
+
+    if (opts.successToast) {
+      const msg = typeof opts.successToast === 'function' ? opts.successToast(res) : opts.successToast;
+      if (msg) toast(msg, 'ok');
+    }
+
+    if (!btn.isConnected) {
+      _activeFeedbackBtns.delete(btn);
+      return res;
+    }
+
+    if (opts.preserveState) {
+      const updatedLbl = btn.textContent.trim();
+      if (updatedLbl && updatedLbl !== loadingLbl) {
+        btn._fbOrigHtml = btn.innerHTML;
+        btn._fbOrigLabel = updatedLbl;
+      }
+    }
+
+    btn.disabled = Boolean(opts.keepDisabled);
+    btn.classList.add('is-success');
+    btn.innerHTML = `<span class="btn-icon" aria-hidden="true">${BTN_SVG.check}</span><span class="btn-lbl">${esc(btn._fbOrigLabel)}</span>`;
+    const okMs = opts.successDuration ?? 1500;
+    btn._fbTimer = setTimeout(() => _restoreBtnFeedback(btn, false), okMs);
+    return res;
+  } catch (err) {
+    delete btn.dataset.fbBusy;
+    btn.removeAttribute('aria-busy');
+    btn.classList.remove('is-loading');
+
+    if (opts.errorToast !== false && err && err.message) {
+      toast(err.message, 'err');
+    }
+
+    if (btn.isConnected) {
+      btn.disabled = false;
+      btn.classList.add('is-error');
+      btn.innerHTML = `<span class="btn-icon" aria-hidden="true">${BTN_SVG.error}</span><span class="btn-lbl">${esc(btn._fbOrigLabel)}</span>`;
+      const errMs = opts.errorDuration ?? 1800;
+      btn._fbTimer = setTimeout(() => _restoreBtnFeedback(btn, false), errMs);
+    } else {
+      _activeFeedbackBtns.delete(btn);
+    }
+
+    if (opts.rethrow) throw err;
+    return undefined;
+  }
+}
+
+function toast(msg, type='ok', opts={}) {
+  const stack = document.getElementById('toast-stack');
+  if (!stack || !msg) return;
+  const kind = (type === 'err' || type === 'warn' || type === 'info') ? type : 'ok';
+  const text = String(msg);
+  const key = `${kind}|${text}`;
+  const duration = opts.duration ?? ((kind === 'err' || kind === 'warn') ? 5600 : 4000);
+
+  const dismiss = (item) => {
+    if (!item || item.dataset.closing === '1') return;
+    item.dataset.closing = '1';
+    clearTimeout(item._t);
+    item.classList.remove('show');
+    item.classList.add('hide');
+    setTimeout(() => { item.remove(); }, 180);
+  };
+
+  // Deduplicate identical active toast by resetting its timer
+  const existing = Array.from(stack.children).find(el => el.dataset.toastKey === key && el.dataset.closing !== '1');
+  if (existing) {
+    clearTimeout(existing._t);
+    existing._t = setTimeout(() => dismiss(existing), duration);
+    return;
+  }
+
+  // Cap visible stack to 4 notifications
+  const active = Array.from(stack.children).filter(el => el.dataset.closing !== '1');
+  while (active.length >= 4) {
+    dismiss(active.shift());
+  }
+
+  const item = document.createElement('div');
+  item.className = `toast-item ${kind}`;
+  item.dataset.toastKey = key;
+  item.setAttribute('role', kind === 'err' ? 'alert' : 'status');
+  item.innerHTML = `<span class="toast-icon" aria-hidden="true">${TOAST_SVG[kind] || TOAST_SVG.ok}</span>`
+    + `<div class="toast-msg">${esc(text)}</div>`
+    + `<button type="button" class="toast-close" aria-label="${esc(t('common.close'))}">${TOAST_SVG.close}</button>`;
+
+  item.querySelector('.toast-close').addEventListener('click', () => dismiss(item));
+  item.addEventListener('mouseenter', () => clearTimeout(item._t));
+  item.addEventListener('mouseleave', () => {
+    if (item.dataset.closing !== '1') {
+      clearTimeout(item._t);
+      item._t = setTimeout(() => dismiss(item), Math.max(1800, Math.floor(duration * 0.5)));
+    }
+  });
+
+  stack.appendChild(item);
+  requestAnimationFrame(() => item.classList.add('show'));
+  item._t = setTimeout(() => dismiss(item), duration);
 }
 async function api(url, opts={}) {
   const res = await fetch(url, {
@@ -1331,12 +1580,14 @@ function rendreDashboard(s) {
   document.getElementById('hdr-mode').textContent = s.mode_daemon ? t('status.active') : t('status.read_only');
 
   const btnPause = document.getElementById('btn-pause-uploads');
-  btnPause.textContent = s.uploads_en_pause ? t('actions.uploads_paused') : t('actions.uploads_active');
-  btnPause.className = s.uploads_en_pause ? 'btn warn' : 'btn success';
+  if (btnPause && !_activeFeedbackBtns.has(btnPause)) {
+    btnPause.textContent = s.uploads_en_pause ? t('actions.uploads_paused') : t('actions.uploads_active');
+    btnPause.className = s.uploads_en_pause ? 'btn warn' : 'btn success';
+  }
 
   const btnDrain = document.getElementById('btn-drain-mode');
   const drainBanner = document.getElementById('dash-drain-banner');
-  if (btnDrain) {
+  if (btnDrain && !_activeFeedbackBtns.has(btnDrain)) {
     if (s.mode_drain && s.drain_pret) {
       btnDrain.textContent = t('actions.drain_ready');
       btnDrain.className = 'btn success';
@@ -1431,7 +1682,7 @@ function rendreDashboard(s) {
     duration: fmtDur(q.reset_dans_sec),
   });
   document.getElementById('kpi-q-actions').innerHTML = q.bloque
-    ? `<span class="badge err">${esc(t('dashboard.kpi_quota_blocked', { reason: q.type_blocage }))}</span> <button class="btn sm" onclick="resetQuotaBlock()">${esc(t('actions.lift_quota_block'))}</button>`
+    ? `<span class="badge err">${esc(t('dashboard.kpi_quota_blocked', { reason: q.type_blocage }))}</span> <button class="btn sm" onclick="resetQuotaBlock(this)">${esc(t('actions.lift_quota_block'))}</button>`
     : '';
 
   // KPI 4: Disk
@@ -1491,8 +1742,8 @@ function rendreDashboard(s) {
             <td class="num" data-col="taille">${fmtSizeMb(m.taille_mo)}</td>
             <td class="num" data-col="debit">${calcDebit(m)}</td>
             <td style="white-space:nowrap;">
-              <button class="btn sm" onclick="voirLogRec('${esc(cle)}')">${esc(t('actions.view_log'))}</button>
-              <button class="btn danger sm" onclick="arreterRec('${esc(cle)}')">${esc(t('actions.stop'))}</button>
+              <button class="btn sm" onclick="voirLogRec('${esc(cle)}', this)">${esc(t('actions.view_log'))}</button>
+              <button class="btn danger sm" onclick="arreterRec('${esc(cle)}', this)">${esc(t('actions.stop'))}</button>
             </td>
           </tr>`;
         }).join('') + '</tbody></table></div>';
@@ -1591,7 +1842,7 @@ function rendreDashboard(s) {
             <td title="${esc(m.derniere_erreur || '')}">${esc(fn)} ${m.quota ? `<span class="badge warn">${esc(t('dashboard.badge_quota'))}</span>` : ''}</td>
             <td class="num" data-col="tentatives">${m.tentatives || 0}</td>
             <td class="num" data-col="prochain">${esc(nextStr)}</td>
-            <td><button class="btn sm primary" onclick="relancerFailed('${esc(fn)}')">${esc(t('actions.retry'))}</button></td>
+            <td><button class="btn sm primary" onclick="relancerFailed('${esc(fn)}', this)">${esc(t('actions.retry'))}</button></td>
           </tr>`;
         }).join('') + '</tbody></table></div>';
       const newWrap = boxFailed.querySelector('.table-wrap');
@@ -1622,7 +1873,7 @@ function rendreDashboard(s) {
           <td>${rendreTypeEtSource(u.type_capture, u.source_dl, '')}</td>
           <td class="num">${u.chapitres_nb || 0}</td>
           <td>${linkHtml}</td>
-          <td><button class="btn danger sm" title="${esc(t('actions.remove_from_history'))}" onclick="supprimerEntreeCatalog(${esc(JSON.stringify(u.fichier || ''))}, ${esc(JSON.stringify(u.video_id || ''))}, ${esc(JSON.stringify(lbl))})">${esc(t('common.remove'))}</button></td>
+          <td><button class="btn danger sm" title="${esc(t('actions.remove_from_history'))}" onclick="supprimerEntreeCatalog(${esc(JSON.stringify(u.fichier || ''))}, ${esc(JSON.stringify(u.video_id || ''))}, ${esc(JSON.stringify(lbl))}, this)">${esc(t('common.remove'))}</button></td>
         </tr>`;
         }).join('') + '</tbody></table></div>';
       const newWrap = boxRecents.querySelector('.table-wrap');
@@ -1686,11 +1937,10 @@ function rendrePipelineOcr(s) {
 }
 
 // --- Control actions ---
-async function togglePauseUploads() {
-  const btn = document.getElementById('btn-pause-uploads');
+async function togglePauseUploads(btnEl) {
+  const btn = btnEl || document.getElementById('btn-pause-uploads');
   const paused = !(STATE.status && STATE.status.uploads_en_pause);
-  if (btn) btn.disabled = true;
-  try {
+  return withButtonFeedback(btn, async () => {
     const r = await api('/api/actions/pause-uploads', { method: 'POST', body: JSON.stringify({ paused }) });
     const etatReel = Boolean(r.uploads_en_pause);
     if (STATE.status) STATE.status.uploads_en_pause = etatReel;
@@ -1700,58 +1950,67 @@ async function togglePauseUploads() {
     }
     toast(etatReel ? t('toasts.uploads_paused') : t('toasts.uploads_resumed'));
     rafraichirStatut();
-  } catch (e) {
-    toast(e.message, 'err');
-  } finally {
-    if (btn) btn.disabled = false;
-  }
+  }, { preserveState: true });
 }
-async function toggleModeDrain() {
+async function toggleModeDrain(btnEl) {
+  const btn = btnEl || document.getElementById('btn-drain-mode');
   const enabled = !(STATE.status && STATE.status.mode_drain);
   if (enabled && !confirm(t('confirm.drain_enable'))) return;
-  try {
+  return withButtonFeedback(btn, async () => {
     const r = await api('/api/actions/drain', { method: 'POST', body: JSON.stringify({ enabled }) });
+    if (btn) {
+      if (r.mode_drain && r.drain_pret) {
+        btn.textContent = t('actions.drain_ready');
+        btn.className = 'btn success';
+      } else if (r.mode_drain) {
+        btn.textContent = t('actions.drain_active');
+        btn.className = 'btn warn';
+      } else {
+        btn.textContent = t('actions.drain_mode');
+        btn.className = 'btn';
+      }
+    }
     if (r.mode_drain && r.drain_pret) toast(t('toasts.drain_ready'));
     else if (r.mode_drain) toast(t('toasts.drain_enabled'));
     else toast(t('toasts.drain_disabled'));
     rafraichirStatut();
-  } catch (e) { toast(e.message, 'err'); }
+  }, { preserveState: true });
 }
-async function triggerCatchup() {
-  try {
+async function triggerCatchup(btnEl) {
+  return withButtonFeedback(btnEl, async () => {
     const r = await api('/api/actions/trigger-catchup', { method: 'POST', body: '{}' });
     toast(r.message || t('toasts.catchup_triggered'));
-  } catch (e) { toast(e.message, 'err'); }
+  });
 }
-async function relancerFailed(fn) {
-  try {
+async function relancerFailed(fn, btnEl) {
+  return withButtonFeedback(btnEl, async () => {
     const r = await api('/api/actions/retry-failed', { method: 'POST', body: JSON.stringify({ fichier: fn }) });
     toast(r.message);
     rafraichirStatut();
-  } catch (e) { toast(e.message, 'err'); }
+  });
 }
-async function arreterRec(cle) {
+async function arreterRec(cle, btnEl) {
   if (!confirm(t('confirm.stop_recording', { channel: cle }))) return;
-  try {
+  return withButtonFeedback(btnEl, async () => {
     const r = await api('/api/actions/stop-recording', { method: 'POST', body: JSON.stringify({ cle_unique: cle }) });
     toast(r.message);
     rafraichirStatut();
-  } catch (e) { toast(e.message, 'err'); }
+  });
 }
-async function resetQuotaBlock() {
-  try {
+async function resetQuotaBlock(btnEl) {
+  return withButtonFeedback(btnEl, async () => {
     await api('/api/actions/reset-quota-block', { method: 'POST', body: '{}' });
     toast(t('toasts.quota_block_lifted'));
     rafraichirStatut();
-  } catch (e) { toast(e.message, 'err'); }
+  });
 }
-async function voirLogRec(cle) {
-  try {
+async function voirLogRec(cle, btnEl) {
+  return withButtonFeedback(btnEl, async () => {
     const r = await api(`/api/recordings/${encodeURIComponent(cle)}/log`);
     document.getElementById('mv-title').textContent = t('modals.rec_log_title', { name: r.fichier || cle });
     document.getElementById('mv-body').innerHTML = `<div class="preview-box" style="max-height:60vh;">${esc((r.lignes || []).join('\n') || t('common.no_lines'))}</div>`;
     document.getElementById('modal-viewer').classList.add('open');
-  } catch (e) { toast(e.message, 'err'); }
+  });
 }
 
 // --- Real-time SSE logs (+ mobile session cookie & automatic polling fallback) ---
@@ -1884,21 +2143,21 @@ document.getElementById('log-filter-lvl').addEventListener('change', redessinerL
 document.getElementById('log-filter-q').addEventListener('input', redessinerLogs);
 
 // --- OCR Control & Preview ---
-async function chargerVideosLocales() {
-  try {
+async function chargerVideosLocales(btnEl) {
+  return withButtonFeedback(btnEl, async () => {
     const r = await api('/api/ocr/local-videos');
     const sel = document.getElementById('ocr-loc-select');
     sel.innerHTML = `<option value="">${esc(t('ocr.local_select_placeholder'))}</option>` +
       (r.videos || []).map(v =>
         `<option value="${esc(v.chemin)}">[${esc(v.source)}] ${esc(v.nom)} (${fmtSizeMb(v.taille_mo)})${v.a_cache_chapitres ? ' ' + esc(t('ocr.local_cache_tag')) : ''}</option>`
       ).join('');
-  } catch (e) { toast(e.message, 'err'); }
+  }, { mode: 'refresh' });
 }
 
-async function lancerPreviewYouTube() {
+async function lancerPreviewYouTube(btnEl) {
   const video = document.getElementById('ocr-yt-id').value.trim();
   if (!video) return toast(t('errors.enter_yt_url'), 'err');
-  try {
+  return withButtonFeedback(btnEl, async () => {
     const r = await api('/api/ocr/preview-youtube', {
       method: 'POST',
       body: JSON.stringify({
@@ -1916,13 +2175,13 @@ async function lancerPreviewYouTube() {
     toast(t('toasts.ocr_preview_started', { jobId: r.job_id }));
     rafraichirJobActif();
     chargerListeJobsOcr();
-  } catch (e) { toast(e.message, 'err'); }
+  });
 }
 
-async function lancerPreviewLocal() {
+async function lancerPreviewLocal(btnEl) {
   const chemin = document.getElementById('ocr-loc-path').value.trim();
   if (!chemin) return toast(t('errors.enter_local_path'), 'err');
-  try {
+  return withButtonFeedback(btnEl, async () => {
     const r = await api('/api/ocr/preview-local', {
       method: 'POST',
       body: JSON.stringify({
@@ -1938,7 +2197,7 @@ async function lancerPreviewLocal() {
     toast(t('toasts.ocr_local_started', { jobId: r.job_id }));
     rafraichirJobActif();
     chargerListeJobsOcr();
-  } catch (e) { toast(e.message, 'err'); }
+  });
 }
 
 function libelleStatutJob(st) {
@@ -2055,7 +2314,7 @@ async function rafraichirJobActif() {
               <textarea id="ocr-edit-chapters" style="min-height:190px; font-family:monospace;">${esc(res.bloc_chapitres || '')}</textarea>
             </label>
             <div style="margin-top:12px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-              <button class="btn success" onclick="appliquerYouTube()">${esc(t('actions.apply_youtube'))}</button>
+              <button class="btn success" onclick="appliquerYouTube(this)">${esc(t('actions.apply_youtube'))}</button>
               ${tipHtml(t('ocr.apply_youtube_tip'))}
             </div>
           </div>
@@ -2072,7 +2331,7 @@ async function rafraichirJobActif() {
             <textarea id="ocr-edit-chapters" style="min-height:170px; font-family:monospace;">${esc(res.bloc_chapitres || '')}</textarea>
           </label>
           <div style="margin-top:12px;">
-            <button class="btn success" onclick="sauverCacheLocal()">${esc(t('actions.save_cache'))}</button>
+            <button class="btn success" onclick="sauverCacheLocal(this)">${esc(t('actions.save_cache'))}</button>
           </div>
         </div>`;
     }
@@ -2089,13 +2348,13 @@ function agrandirCropIndex(idx) {
   document.getElementById('modal-viewer').classList.add('open');
 }
 
-async function appliquerYouTube() {
+async function appliquerYouTube(btnEl) {
   const videoId = STATE.currentOcrResult?.video_id;
   if (!videoId) return toast(t('errors.no_active_yt_video'), 'err');
   const bloc = document.getElementById('ocr-edit-chapters').value.trim();
   if (!bloc) return toast(t('errors.empty_chapters'), 'err');
   if (!confirm(t('confirm.apply_youtube', { videoId }))) return;
-  try {
+  return withButtonFeedback(btnEl, async () => {
     const r = await api('/api/ocr/apply-youtube', {
       method: 'POST',
       body: JSON.stringify({ video_id: videoId, bloc_chapitres: bloc }),
@@ -2103,14 +2362,14 @@ async function appliquerYouTube() {
     toast(`${r.message}${r.backup ? ' (Backup: ' + r.backup + ')' : ''}`);
     chargerBackupsDescriptions();
     rafraichirStatut();
-  } catch (e) { toast(e.message, 'err'); }
+  });
 }
 
 let _descBackupsCache = [];
-async function chargerBackupsDescriptions() {
+async function chargerBackupsDescriptions(btnEl) {
   const box = document.getElementById('ocr-bkp-box');
   if (!box) return;
-  try {
+  return withButtonFeedback(btnEl, async () => {
     const r = await api('/api/ocr/description-backups');
     const liste = r.backups || [];
     _descBackupsCache = liste;
@@ -2127,10 +2386,10 @@ async function chargerBackupsDescriptions() {
         <td class="num">${esc(t('common.chars', { count: `${b.original_len} → ${b.new_len}` }))}</td>
         <td style="white-space:nowrap;">
           <button class="btn sm" onclick="apercevoirBackupDescription(${idx})">${esc(t('common.preview'))}</button>
-          <button class="btn warn sm" onclick="restaurerBackupDescription(${idx})">${esc(t('common.restore'))}</button>
+          <button class="btn warn sm" onclick="restaurerBackupDescription(${idx}, this)">${esc(t('common.restore'))}</button>
         </td>
       </tr>`).join('') + '</tbody></table></div>';
-  } catch (_) {}
+  }, { mode: 'refresh', errorToast: Boolean(btnEl) });
 }
 
 function apercevoirBackupDescription(idx) {
@@ -2151,43 +2410,43 @@ function apercevoirBackupDescription(idx) {
   document.getElementById('modal-viewer').classList.add('open');
 }
 
-async function restaurerBackupDescription(idx) {
+async function restaurerBackupDescription(idx, btnEl) {
   const b = _descBackupsCache[idx];
   if (!b) return;
   if (!confirm(t('confirm.restore_desc', { videoId: b.video_id, target: b.title || b.fichier }))) return;
-  try {
-    toast(t('toasts.desc_restoring', { videoId: b.video_id }));
+  return withButtonFeedback(btnEl, async () => {
+    toast(t('toasts.desc_restoring', { videoId: b.video_id }), 'info');
     const r = await api('/api/ocr/restore-description', {
       method: 'POST',
       body: JSON.stringify({ fichier: b.fichier }),
     });
     toast(r.message || t('toasts.desc_restored'));
     rafraichirStatut();
-  } catch (e) { toast(e.message, 'err'); }
+  });
 }
 
-async function sauverCacheLocal() {
+async function sauverCacheLocal(btnEl) {
   const cheminVideo = STATE.currentOcrResult?.chemin_video;
   if (!cheminVideo) return toast(t('errors.no_active_local_video'), 'err');
   const bloc = document.getElementById('ocr-edit-chapters').value.trim();
   if (!bloc) return toast(t('errors.empty_chapters'), 'err');
-  try {
+  return withButtonFeedback(btnEl, async () => {
     const r = await api('/api/ocr/save-cache', {
       method: 'POST',
       body: JSON.stringify({ chemin_video: cheminVideo, bloc_chapitres: bloc }),
     });
     toast(t('toasts.cache_saved', { path: r.cache_path }));
     rafraichirStatut();
-  } catch (e) { toast(e.message, 'err'); }
+  });
 }
 
-async function syncMapsOverfast() {
-  try {
-    toast(t('toasts.sync_maps_running'));
+async function syncMapsOverfast(btnEl) {
+  return withButtonFeedback(btnEl, async () => {
+    toast(t('toasts.sync_maps_running'), 'info');
     const r = await api('/api/ocr/sync-maps', { method: 'POST', body: '{}' });
     toast(r.message);
     rafraichirStatut();
-  } catch (e) { toast(e.message, 'err'); }
+  }, { mode: 'refresh' });
 }
 
 async function telechargerFichierAvecDialogue(url, nomSuggere) {
@@ -2245,53 +2504,56 @@ async function chargerListeBackups() {
         <td class="num">${esc((b.date || '').replace('T', ' '))}</td>
         <td class="num">${b.taille_ko} ${esc(t('common.unit_kb'))}</td>
         <td style="white-space:nowrap;">
-          <button class="btn sm" onclick="enregistrerBackupExistant('${esc(b.archive)}')">${esc(t('common.save'))}</button>
-          <button class="btn warn sm" onclick="restaurerBackupLocal('${esc(b.archive)}')">${esc(t('common.restore'))}</button>
+          <button class="btn sm" onclick="enregistrerBackupExistant('${esc(b.archive)}', this)">${esc(t('common.save'))}</button>
+          <button class="btn warn sm" onclick="restaurerBackupLocal('${esc(b.archive)}', this)">${esc(t('common.restore'))}</button>
         </td>
       </tr>`).join('') + '</tbody></table></div></details>';
   } catch (_) {}
 }
 
-async function enregistrerBackupExistant(nomArchive) {
-  try {
+async function enregistrerBackupExistant(nomArchive, btnEl) {
+  return withButtonFeedback(btnEl, async () => {
     const st = await telechargerFichierAvecDialogue(`/api/backups/download/${encodeURIComponent(nomArchive)}`, nomArchive);
+    if (st === 'cancelled') return { __fbCancel: true };
     if (st === 'saved') toast(t('toasts.backup_saved', { archive: nomArchive }));
     else if (st === 'downloaded') toast(t('toasts.backup_downloading', { archive: nomArchive }));
-  } catch (e) { toast(e.message, 'err'); }
+  });
 }
 
-async function restaurerBackupLocal(nomArchive) {
+async function restaurerBackupLocal(nomArchive, btnEl) {
   const inclureSecrets = Boolean(document.getElementById('bkp-include-secrets')?.checked);
   if (!confirm(t('confirm.restore_local_backup', { archive: nomArchive }))) return;
   const resBox = document.getElementById('cfg-backup-import-res');
-  try {
-    toast(t('toasts.backup_restoring'));
-    const r = await api('/api/actions/backup/import-local', {
-      method: 'POST',
-      body: JSON.stringify({ archive: nomArchive, include_secrets: inclureSecrets }),
-    });
-    const nb = (r.fichiers_restaures || []).length;
-    const nbSec = (r.secrets_restaures || []).length;
-    toast(t('toasts.backup_restored', {
-      files: nb,
-      secrets: nbSec ? t('config.backup_secrets_comma', { count: nbSec }) : '',
-    }));
-    if (resBox) {
-      resBox.innerHTML = `<div class="kpi-sub" style="margin:8px 0; padding:8px 12px; background:var(--bg); border:1px solid rgba(46,204,113,.35); border-radius:8px;">
+  return withButtonFeedback(btnEl, async () => {
+    try {
+      toast(t('toasts.backup_restoring'), 'info');
+      const r = await api('/api/actions/backup/import-local', {
+        method: 'POST',
+        body: JSON.stringify({ archive: nomArchive, include_secrets: inclureSecrets }),
+      });
+      const nb = (r.fichiers_restaures || []).length;
+      const nbSec = (r.secrets_restaures || []).length;
+      toast(t('toasts.backup_restored', {
+        files: nb,
+        secrets: nbSec ? t('config.backup_secrets_comma', { count: nbSec }) : '',
+      }));
+      if (resBox) {
+        resBox.innerHTML = `<div class="kpi-sub" style="margin:8px 0; padding:8px 12px; background:var(--bg); border:1px solid rgba(46,204,113,.35); border-radius:8px;">
         <strong>${esc(t('config.backup_restore_ok'))}</strong> · ${esc(t('config.backup_summary_files', { count: nb }))}${nbSec ? esc(t('config.backup_secrets_dot', { count: nbSec })) : ''}${r.backup_securite ? ` · ${esc(t('config.backup_safety_ref'))} <code>${esc(r.backup_securite)}</code>` : ''}
       </div>`;
+      }
+      await Promise.all([chargerConfig(), chargerStreamers(), rafraichirStatut()]);
+    } catch (e) {
+      if (resBox) resBox.innerHTML = `<div class="badge err" style="margin:8px 0;">${esc(e.message)}</div>`;
+      throw e;
     }
-    await Promise.all([chargerConfig(), chargerStreamers(), rafraichirStatut()]);
-  } catch (e) {
-    toast(e.message, 'err');
-    if (resBox) resBox.innerHTML = `<div class="badge err" style="margin:8px 0;">${esc(e.message)}</div>`;
-  }
+  });
 }
 
-async function lancerBackupCritique(telechargerLocal=true) {
+async function lancerBackupCritique(telechargerLocal=true, btnEl) {
   const inclureSecrets = Boolean(document.getElementById('bkp-include-secrets')?.checked);
-  try {
-    toast(t('toasts.backup_creating'));
+  return withButtonFeedback(btnEl, async () => {
+    toast(t('toasts.backup_creating'), 'info');
     const r = await api('/api/actions/backup', { method: 'POST', body: JSON.stringify({ include_secrets: inclureSecrets }) });
     const b = r.backup || {};
     chargerListeBackups();
@@ -2299,14 +2561,14 @@ async function lancerBackupCritique(telechargerLocal=true) {
     if (telechargerLocal && b.archive) {
       const st = await telechargerFichierAvecDialogue(`/api/backups/download/${encodeURIComponent(b.archive)}`, b.archive);
       if (st === 'cancelled') {
-        toast(t('toasts.backup_created_cancelled', { archive: b.archive }));
+        toast(t('toasts.backup_created_cancelled', { archive: b.archive }), 'info');
       } else {
         toast(t('toasts.backup_created_saved', { archive: b.archive, size: b.taille_ko, count: b.nb_fichiers }));
       }
     } else {
       toast(t('toasts.backup_created', { archive: b.archive, size: b.taille_ko, count: b.nb_fichiers }));
     }
-  } catch (e) { toast(e.message, 'err'); }
+  });
 }
 
 function importerCookiesYtdlp(inputEl) {
@@ -2386,15 +2648,15 @@ function rendreMapsSansKo(liste) {
     <div class="ko-row">
       <div><strong>${esc(m.en)}</strong> <span class="badge">${esc(m.mode)}</span></div>
       <input type="text" id="ko-inp-${esc(m.id)}" placeholder="${esc(t('ocr.missing_ko_placeholder'))}">
-      <div><button class="btn sm primary" onclick="sauverMapKo('${esc(m.id)}')">${esc(t('actions.save_ko'))}</button></div>
+      <div><button class="btn sm primary" onclick="sauverMapKo('${esc(m.id)}', this)">${esc(t('actions.save_ko'))}</button></div>
     </div>`).join('');
 }
 
-async function sauverMapKo(mapId) {
+async function sauverMapKo(mapId, btnEl) {
   const inp = document.getElementById(`ko-inp-${mapId}`);
   const nomKo = (inp ? inp.value : '').trim();
   if (!nomKo) return toast(t('errors.enter_ko_name'), 'err');
-  try {
+  return withButtonFeedback(btnEl, async () => {
     const r = await api('/api/ocr/update-map-ko', {
       method: 'POST',
       body: JSON.stringify({ map_id: mapId, nom_ko: nomKo }),
@@ -2402,7 +2664,7 @@ async function sauverMapKo(mapId) {
     toast(r.message);
     _lastMissingKoSig = '';
     rafraichirStatut();
-  } catch (e) { toast(e.message, 'err'); }
+  });
 }
 
 // Instant screenshot OCR test
@@ -2531,18 +2793,18 @@ function rendreStreamers() {
       </div>
       <div style="display:flex; gap:8px; margin-top:auto; padding-top:6px;">
         <button class="btn sm" onclick="ouvrirModalStreamer('${esc(cle)}')">${esc(t('common.edit'))}</button>
-        <button class="btn danger sm" onclick="supprimerStreamer('${esc(cle)}')">${esc(t('common.delete'))}</button>
+        <button class="btn danger sm" onclick="supprimerStreamer('${esc(cle)}', this)">${esc(t('common.delete'))}</button>
       </div>
     </div>`;
   }).join('');
 }
 
-async function chargerStreamers() {
-  try {
+async function chargerStreamers(btnEl) {
+  return withButtonFeedback(btnEl, async () => {
     const r = await api('/api/streamers');
     STATE.streamers = r.streamers || [];
     rendreStreamers();
-  } catch (e) { toast(e.message, 'err'); }
+  }, { mode: 'refresh' });
 }
 
 function ouvrirModalStreamer(cle) {
@@ -2606,7 +2868,7 @@ function majApercuFormatStreamer() {
   document.getElementById('ms-fmt-preview').innerHTML = `<strong>${esc(t('streamers.chapter_preview'))}</strong> ${esc(ex)}`;
 }
 
-async function enregistrerStreamer() {
+async function enregistrerStreamer(btnEl) {
   const oldKey = document.getElementById('ms-old-key').value;
   const payload = {
     nom: document.getElementById('ms-nom').value.trim(),
@@ -2621,7 +2883,7 @@ async function enregistrerStreamer() {
     playlist_ids: document.getElementById('ms-playlists').value,
     description_defaut: document.getElementById('ms-desc').value,
   };
-  try {
+  return withButtonFeedback(btnEl, async () => {
     if (oldKey) {
       await api(`/api/streamers/${encodeURIComponent(oldKey)}`, { method: 'PUT', body: JSON.stringify(payload) });
       toast(t('toasts.streamer_updated', { name: payload.nom }));
@@ -2631,16 +2893,16 @@ async function enregistrerStreamer() {
     }
     fermerModal('modal-streamer');
     chargerStreamers();
-  } catch (e) { toast(e.message, 'err'); }
+  });
 }
 
-async function supprimerStreamer(cle) {
+async function supprimerStreamer(cle, btnEl) {
   if (!confirm(t('confirm.delete_streamer', { channel: cle }))) return;
-  try {
+  return withButtonFeedback(btnEl, async () => {
     await api(`/api/streamers/${encodeURIComponent(cle)}`, { method: 'DELETE' });
     toast(t('toasts.streamer_deleted', { channel: cle }));
     chargerStreamers();
-  } catch (e) { toast(e.message, 'err'); }
+  });
 }
 
 // --- Configuration keys mapped to locale keys ---
@@ -2707,11 +2969,11 @@ function majStatutDiscordEtCatchup(s) {
   }
 }
 
-async function testerDiscord(canal) {
-  try {
+async function testerDiscord(canal, btnEl) {
+  return withButtonFeedback(btnEl, async () => {
     const r = await api('/api/actions/discord-test', { method: 'POST', body: JSON.stringify({ canal }) });
     toast(r.message || t('toasts.discord_test_sent'));
-  } catch (e) { toast(e.message, 'err'); }
+  });
 }
 
 async function chargerStreamersCatchup() {
@@ -2740,13 +3002,11 @@ function cocherTousStreamersCatchup(etat) {
   document.querySelectorAll('.cu-st-chk').forEach(el => { el.checked = Boolean(etat); });
 }
 
-async function scannerVodsCatchup() {
+async function scannerVodsCatchup(btnEl) {
   const streamers = Array.from(document.querySelectorAll('.cu-st-chk:checked')).map(el => el.value);
   if (!streamers.length) return toast(t('errors.select_one_streamer'), 'err');
-  const btn = document.getElementById('btn-cu-scan');
-  btn.disabled = true;
-  btn.textContent = t('actions.scanning');
-  try {
+  const btn = btnEl || document.getElementById('btn-cu-scan');
+  return withButtonFeedback(btn, async () => {
     const limite = Number(document.getElementById('cu-limite').value || 15);
     const r = await api('/api/catchup/scan', { method: 'POST', body: JSON.stringify({ streamers, limite }) });
     STATE.catchupVods = r.vods || [];
@@ -2755,13 +3015,8 @@ async function scannerVodsCatchup() {
     chargerVodsIgnorees();
     const nbDisp = STATE.catchupVods.filter(v => v.statut === 'disponible').length;
     toast(t('toasts.scan_done', { total: STATE.catchupVods.length, available: nbDisp }));
-    if (r.erreurs && r.erreurs.length) toast(t('toasts.scan_warnings', { warnings: r.erreurs.join('; ') }), 'err');
-  } catch (e) {
-    toast(e.message, 'err');
-  } finally {
-    btn.disabled = false;
-    btn.textContent = t('actions.scan_vods');
-  }
+    if (r.erreurs && r.erreurs.length) toast(t('toasts.scan_warnings', { warnings: r.erreurs.join('; ') }), 'warn');
+  }, { loadingText: t('actions.scanning') });
 }
 
 function majBoutonRattrapageSelection() {
@@ -2843,8 +3098,8 @@ function rendreTableCatchup() {
     const lien = v.url ? `<a href="${esc(v.url)}" target="_blank" rel="noopener">${esc(t('common.original_page'))}</a>` : '—';
     const bidInfo = (v.broadcast_id && !String(v.id).includes(v.broadcast_id)) ? ` · bid <code>${esc(v.broadcast_id)}</code>` : '';
     const btnSkip = v.statut === 'ignoree'
-      ? `<button class="btn sm" onclick="basculerSkipVodIndex(${idxGlobal}, false)">${esc(t('actions.cancel_skip'))}</button>`
-      : `<button class="btn warn sm" onclick="basculerSkipVodIndex(${idxGlobal}, true)">${esc(t('actions.skip'))}</button>`;
+      ? `<button class="btn sm" onclick="basculerSkipVodIndex(${idxGlobal}, false, this)">${esc(t('actions.cancel_skip'))}</button>`
+      : `<button class="btn warn sm" onclick="basculerSkipVodIndex(${idxGlobal}, true, this)">${esc(t('actions.skip'))}</button>`;
     return `<tr>
       <td><input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleSelectVodCatchup('${esc(keySel)}', this.checked)"></td>
       <td class="num">${esc(v.date_lisible || v.prefixe_date || '—')}</td>
@@ -2859,16 +3114,19 @@ function rendreTableCatchup() {
   }).join('') + '</tbody></table></div>';
 }
 
-async function chargerCatalogVods() {
+async function chargerCatalogVods(btnEl) {
   const box = document.getElementById('cat-table-box');
   if (!box) return;
-  try {
-    const r = await api('/api/vods/catalog');
-    STATE.vodCatalog = r.entries || [];
-    rendreCatalogVods();
-  } catch (e) {
-    box.innerHTML = `<div class="badge err">${esc(e.message)}</div>`;
-  }
+  return withButtonFeedback(btnEl, async () => {
+    try {
+      const r = await api('/api/vods/catalog');
+      STATE.vodCatalog = r.entries || [];
+      rendreCatalogVods();
+    } catch (e) {
+      box.innerHTML = `<div class="badge err">${esc(e.message)}</div>`;
+      if (btnEl) throw e;
+    }
+  }, { mode: 'refresh' });
 }
 
 function rendreCatalogVods() {
@@ -2923,14 +3181,14 @@ function rendreCatalogVods() {
       <td><div>${esc(titreAffiche)}</div><div class="kpi-sub">${idsStr}${lienOrig}${tailleTxt ? ' · ' + esc(tailleTxt) : ''}</div></td>
       <td>${rendreTypeEtSource(e.type_capture, e.source_dl, '')}</td>
       <td>${rendreCelluleUploade(e)}</td>
-      <td><button class="btn danger sm" title="${esc(t('actions.remove_from_history'))}" onclick="supprimerEntreeCatalog(${esc(JSON.stringify(e.fichier || ''))}, ${esc(JSON.stringify(e.video_id || ''))}, ${esc(JSON.stringify(titreAffiche))})">${esc(t('actions.remove_from_history'))}</button></td>
+      <td><button class="btn danger sm" title="${esc(t('actions.remove_from_history'))}" onclick="supprimerEntreeCatalog(${esc(JSON.stringify(e.fichier || ''))}, ${esc(JSON.stringify(e.video_id || ''))}, ${esc(JSON.stringify(titreAffiche))}, this)">${esc(t('actions.remove_from_history'))}</button></td>
     </tr>`;
   }).join('') + '</tbody></table></div>';
 }
 
-async function supprimerEntreeCatalog(fichier, videoId, label) {
+async function supprimerEntreeCatalog(fichier, videoId, label, btnEl) {
   if (!confirm(t('confirm.remove_catalog_entry', { label: label || fichier || videoId || '—' }))) return;
-  try {
+  return withButtonFeedback(btnEl, async () => {
     const r = await api('/api/vods/catalog/remove', {
       method: 'POST',
       body: JSON.stringify({ fichier: fichier || '', video_id: videoId || '' }),
@@ -2938,51 +3196,40 @@ async function supprimerEntreeCatalog(fichier, videoId, label) {
     toast(r.trouve ? t('toasts.catalog_entry_removed') : t('toasts.catalog_entry_absent'));
     chargerCatalogVods();
     rafraichirStatut();
-  } catch (e) { toast(e.message, 'err'); }
+  });
 }
 
-async function synchroniserYouTubeCatalog() {
-  const btn = document.getElementById('btn-yt-sync');
-  if (btn) {
-    btn.disabled = true;
-    btn.textContent = t('actions.syncing_youtube');
-  }
-  try {
+async function synchroniserYouTubeCatalog(btnEl) {
+  const btn = btnEl || document.getElementById('btn-yt-sync');
+  return withButtonFeedback(btn, async () => {
     const r = await api('/api/vods/sync-youtube', { method: 'POST', body: '{}' });
     if ((r.checked || 0) === 0) {
-      toast(t('toasts.yt_sync_none'));
+      toast(t('toasts.yt_sync_none'), 'info');
     } else {
       toast(t('toasts.yt_sync_done', { checked: r.checked, batches: r.batches || 0, deleted: r.deleted || 0 }));
     }
     chargerCatalogVods();
     rafraichirStatut();
-  } catch (e) {
-    toast(e.message, 'err');
-  } finally {
-    if (btn) {
-      btn.disabled = false;
-      btn.textContent = t('actions.sync_youtube');
-    }
-  }
+  }, { mode: 'refresh', loadingText: t('actions.syncing_youtube') });
 }
 
-async function purgerSupprimeesYouTube() {
-  const btn = document.getElementById('btn-yt-purge');
+async function purgerSupprimeesYouTube(btnEl) {
+  const btn = btnEl || document.getElementById('btn-yt-purge');
   const count = Number(btn?.dataset?.count || 0) || (STATE.vodCatalog || []).filter(e => e.youtube_deleted || e.statut_upload === 'supprimee_youtube').length;
   if (!count) return;
   if (!confirm(t('confirm.purge_deleted_yt', { count }))) return;
-  try {
+  return withButtonFeedback(btn, async () => {
     const r = await api('/api/vods/catalog/purge-deleted', { method: 'POST', body: '{}' });
     toast(t('toasts.yt_purge_done', { count: r.purged_total || 0 }));
     chargerCatalogVods();
     rafraichirStatut();
-  } catch (e) { toast(e.message, 'err'); }
+  });
 }
 
-async function basculerSkipVodIndex(idx, skip) {
+async function basculerSkipVodIndex(idx, skip, btnEl) {
   const v = STATE.catchupVods[idx];
   if (!v) return;
-  try {
+  return withButtonFeedback(btnEl, async () => {
     await api('/api/catchup/skip', {
       method: 'POST',
       body: JSON.stringify({
@@ -3000,7 +3247,7 @@ async function basculerSkipVodIndex(idx, skip) {
     rendreTableCatchup();
     chargerVodsIgnorees();
     toast(skip ? t('toasts.vod_skipped', { vodId: v.id }) : t('toasts.vod_unskipped', { vodId: v.id }));
-  } catch (e) { toast(e.message, 'err'); }
+  });
 }
 
 async function chargerVodsIgnorees() {
@@ -3020,27 +3267,27 @@ async function chargerVodsIgnorees() {
         <td>${esc(m.cle_unique || '—')}</td>
         <td>${esc(m.titre || '—')} ${m.url ? `· <a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(t('common.open_vod'))}</a>` : ''}</td>
         <td class="num">${esc((m.date_skip || '').replace('T', ' '))}</td>
-        <td><button class="btn sm" onclick="annulerSkipDirect('${esc(m.vod_id)}')">${esc(t('actions.cancel_skip'))}</button></td>
+        <td><button class="btn sm" onclick="annulerSkipDirect('${esc(m.vod_id)}', this)">${esc(t('actions.cancel_skip'))}</button></td>
       </tr>`).join('') + '</tbody></table></div>';
   } catch (_) {}
 }
 
-async function annulerSkipDirect(vodId) {
-  try {
+async function annulerSkipDirect(vodId, btnEl) {
+  return withButtonFeedback(btnEl, async () => {
     await api('/api/catchup/skip', { method: 'POST', body: JSON.stringify({ vod_id: vodId, skip: false }) });
     STATE.catchupVods.forEach(v => { if (v.id === vodId && v.statut === 'ignoree') v.statut = 'disponible'; });
     rendreTableCatchup();
     chargerVodsIgnorees();
     toast(t('toasts.vod_unskipped', { vodId }));
-  } catch (e) { toast(e.message, 'err'); }
+  });
 }
 
-async function chargerHistoriqueVods() {
+async function chargerHistoriqueVods(btnEl) {
   const box = document.getElementById('hist-box');
   if (!box) return;
   const q = (document.getElementById('hist-search')?.value || '').trim();
   const src = document.getElementById('hist-source')?.value || 'all';
-  try {
+  return withButtonFeedback(btnEl, async () => {
     const r = await api(`/api/history?q=${encodeURIComponent(q)}&source=${encodeURIComponent(src)}&limit=200`);
     const cnt = document.getElementById('hist-total-badge');
     if (cnt) cnt.textContent = r.total ?? 0;
@@ -3060,28 +3307,29 @@ async function chargerHistoriqueVods() {
         <td class="num kpi-sub">${it.position}</td>
         <td><code>${esc(it.vod_id)}</code></td>
         <td>${badgeSrc(it.source)}</td>
-        <td><button class="btn danger sm" onclick="retirerHistoriqueVod('${esc(it.vod_id)}')">${esc(t('common.remove'))}</button></td>
+        <td><button class="btn danger sm" onclick="retirerHistoriqueVod('${esc(it.vod_id)}', this)">${esc(t('common.remove'))}</button></td>
       </tr>`).join('') + '</tbody></table></div>';
-  } catch (_) {}
+  }, { mode: 'refresh', errorToast: Boolean(btnEl) });
 }
 
-async function retirerHistoriqueVod(vodId) {
+async function retirerHistoriqueVod(vodId, btnEl) {
   if (!confirm(t('confirm.remove_history', { vodId }))) return;
-  try {
+  return withButtonFeedback(btnEl, async () => {
     const r = await api('/api/history/remove', { method: 'POST', body: JSON.stringify({ vod_id: vodId }) });
     toast(r.trouve ? t('toasts.history_removed', { vodId }) : t('toasts.history_absent', { vodId }));
     chargerHistoriqueVods();
-  } catch (e) { toast(e.message, 'err'); }
+  });
 }
 
-async function lancerRattrapageSelection() {
+async function lancerRattrapageSelection(btnEl) {
   const selection = STATE.catchupVods.filter(v => STATE.catchupSelected.has(`${v.cle_unique}|${v.id}`));
   if (!selection.length) return toast(t('errors.select_one_vod'), 'err');
   const aRattraper = selection.filter(v => v.statut === 'disponible');
   if (!aRattraper.length) {
     return toast(t('errors.no_vod_to_catchup'), 'err');
   }
-  try {
+  const btn = btnEl || document.getElementById('btn-cu-run');
+  return withButtonFeedback(btn, async () => {
     const r = await api('/api/catchup/run', { method: 'POST', body: JSON.stringify({ vods: aRattraper }) });
     if (r.ajoutees > 0) {
       toast(t('toasts.catchup_queued', {
@@ -3094,7 +3342,7 @@ async function lancerRattrapageSelection() {
     STATE.catchupSelected.clear();
     rendreTableCatchup();
     rafraichirStatut();
-  } catch (e) { toast(e.message, 'err'); }
+  }, { preserveState: true, keepDisabled: true });
 }
 
 let _cfgActuelle = {};
@@ -3302,7 +3550,7 @@ function rendreEditeurDiscord(data) {
               <input type="checkbox" id="disc-ev-mn-${esc(eid)}" ${ev.mention ? 'checked' : ''}>
               <span>${esc(t('discord.mention_short'))}</span>
             </label>
-            <button type="button" class="btn sm" onclick="testerEvenementDiscord('${esc(eid)}')">${esc(t('common.test'))}</button>
+            <button type="button" class="btn sm" onclick="testerEvenementDiscord('${esc(eid)}', this)">${esc(t('common.test'))}</button>
           </div>
         </div>
         <details class="disc-ev-tpl">
@@ -3373,21 +3621,18 @@ function collecterPayloadDiscord() {
   };
 }
 
-async function sauvegarderDiscord(silencieux=false) {
+async function sauvegarderDiscord(silencieux=false, btnEl) {
   if (!STATE.discordSchema) return;
   const payload = collecterPayloadDiscord();
-  try {
+  return withButtonFeedback(btnEl, async () => {
     const r = await api('/api/discord/config', { method: 'PUT', body: JSON.stringify(payload) });
     STATE.discordSchema = r;
     if (r.statut) majStatutDiscordEtCatchup({ ...(STATE.status || {}), discord: r.statut });
     if (!silencieux) toast(t('toasts.discord_saved'));
-  } catch (e) {
-    toast(e.message, 'err');
-    throw e;
-  }
+  }, { rethrow: Boolean(silencieux), errorToast: !silencieux });
 }
 
-async function testerEvenementDiscord(eid) {
+async function testerEvenementDiscord(eid, btnEl) {
   const override = {
     canal: document.getElementById(`disc-ev-ch-${eid}`)?.value,
     mention: Boolean(document.getElementById(`disc-ev-mn-${eid}`)?.checked),
@@ -3396,13 +3641,13 @@ async function testerEvenementDiscord(eid) {
     username: document.getElementById('disc-username')?.value,
     mention_alertes: document.getElementById('disc-mention')?.value,
   };
-  try {
+  return withButtonFeedback(btnEl, async () => {
     const r = await api('/api/discord/test-event', {
       method: 'POST',
       body: JSON.stringify({ event_id: eid, override }),
     });
     toast(r.message || t('toasts.discord_preview_sent'));
-  } catch (e) { toast(e.message, 'err'); }
+  });
 }
 
 function filtrerConfiguration() {
@@ -3584,8 +3829,8 @@ function supprimerSourceTwitch(idx) {
   sauvegarderSourcesTwitch(false);
 }
 
-async function sauvegarderSourcesTwitch(silencieux=false) {
-  try {
+async function sauvegarderSourcesTwitch(silencieux=false, btnEl) {
+  return withButtonFeedback(btnEl, async () => {
     const r = await api('/api/twitch/sources', {
       method: 'PUT',
       body: JSON.stringify({ sources: STATE.twitchSources }),
@@ -3593,10 +3838,7 @@ async function sauvegarderSourcesTwitch(silencieux=false) {
     STATE.twitchSources = r.sources || STATE.twitchSources;
     rendreSourcesTwitch();
     if (!silencieux) toast(t('toasts.twitch_sources_saved'));
-  } catch (e) {
-    toast(e.message, 'err');
-    throw e;
-  }
+  }, { rethrow: Boolean(silencieux), errorToast: !silencieux });
 }
 
 function formaterResultatTestTwitch(r) {
@@ -3615,26 +3857,33 @@ async function testerSourceTwitch(idx, btnEl) {
   const resEl = document.getElementById(`tw-src-res-${idx}`);
   const login = (document.getElementById('tw-test-login')?.value || '').trim();
   if (!s) return;
-  if (btnEl) { btnEl.disabled = true; btnEl.textContent = t('common.testing'); }
   if (resEl) resEl.textContent = '';
-  try {
-    const r = await api('/api/twitch/sources/test', {
-      method: 'POST',
-      body: JSON.stringify({ source: s, login }),
-    });
-    const txt = formaterResultatTestTwitch(r);
-    if (resEl) {
-      resEl.innerHTML = r.ok
-        ? `<span class="badge public">${esc(txt)}</span>`
-        : `<span class="badge warn">${esc(txt)}</span>`;
+  return withButtonFeedback(btnEl, async () => {
+    try {
+      const r = await api('/api/twitch/sources/test', {
+        method: 'POST',
+        body: JSON.stringify({ source: s, login }),
+      });
+      const txt = formaterResultatTestTwitch(r);
+      if (resEl) {
+        resEl.innerHTML = r.ok
+          ? `<span class="badge public">${esc(txt)}</span>`
+          : `<span class="badge warn">${esc(txt)}</span>`;
+      }
+      toast(txt || (r.ok ? t('toasts.twitch_source_ok') : t('toasts.twitch_source_ko')), r.ok ? 'ok' : 'err');
+      if (!r.ok) {
+        const err = new Error('');
+        err._silent = true;
+        throw err;
+      }
+    } catch (e) {
+      if (!e._silent) {
+        if (resEl) resEl.innerHTML = `<span class="badge err">${esc(e.message)}</span>`;
+        toast(e.message, 'err');
+      }
+      throw e;
     }
-    toast(txt || (r.ok ? t('toasts.twitch_source_ok') : t('toasts.twitch_source_ko')), r.ok ? 'ok' : 'err');
-  } catch (e) {
-    if (resEl) resEl.innerHTML = `<span class="badge err">${esc(e.message)}</span>`;
-    toast(e.message, 'err');
-  } finally {
-    if (btnEl) { btnEl.disabled = false; btnEl.textContent = t('common.test'); }
-  }
+  }, { loadingText: t('common.testing'), errorToast: false });
 }
 
 function _rendreListeSectionsConfig(sections) {
@@ -3683,7 +3932,7 @@ async function chargerConfig() {
   } catch (e) { toast(e.message, 'err'); }
 }
 
-async function sauvegarderConfig() {
+async function sauvegarderConfig(btnEl) {
   const payload = {};
   document.querySelectorAll('[data-cfg]').forEach(el => {
     const k = el.dataset.cfg;
@@ -3691,7 +3940,7 @@ async function sauvegarderConfig() {
     else if (el.type === 'number') payload[k] = Number(el.value);
     else payload[k] = el.value;
   });
-  try {
+  return withButtonFeedback(btnEl, async () => {
     await api('/api/config', { method: 'PUT', body: JSON.stringify(payload) });
     if (STATE.discordSchema && document.getElementById('disc-actif')) {
       await sauvegarderDiscord(true);
@@ -3701,7 +3950,7 @@ async function sauvegarderConfig() {
     }
     toast(t('toasts.config_saved'));
     rafraichirStatut();
-  } catch (e) { toast(e.message, 'err'); }
+  });
 }
 
 // --- System Health (interactive Grafana-style SVG charts) & Safe Tool Updates ---
@@ -3907,23 +4156,28 @@ function dessinerGraphGrafana(containerId, footId, serie, configs, opts={}) {
 }
 
 async function testerCookiesYtdlp(btnEl) {
-  if (btnEl) { btnEl.disabled = true; btnEl.textContent = t('common.testing'); }
-  try {
-    const r = await api('/api/actions/cookies/test', { method: 'POST', body: '{}' });
-    const res = r.sonde?.resultat || '';
-    const detail = r.detail || r.sonde?.detail || '';
-    const suffix = (res !== 'ok' && detail) ? ` — ${detail}` : '';
-    if (res === 'ok') {
-      toast(t('health.auth_details.cookies_probe_ok'), 'ok');
-    } else if (res === 'invalid' || res === 'expired') {
-      toast(t('health.auth_details.cookies_probe_ko') + suffix, 'err');
-    } else {
-      toast(t('health.auth_details.cookies_probe_unknown') + suffix, 'warn');
+  return withButtonFeedback(btnEl, async () => {
+    let probeFailed = false;
+    try {
+      const r = await api('/api/actions/cookies/test', { method: 'POST', body: '{}' });
+      const res = r.sonde?.resultat || '';
+      const detail = r.detail || r.sonde?.detail || '';
+      const suffix = (res !== 'ok' && detail) ? ` — ${detail}` : '';
+      if (res === 'ok') {
+        toast(t('health.auth_details.cookies_probe_ok'), 'ok');
+      } else if (res === 'invalid' || res === 'expired') {
+        toast(t('health.auth_details.cookies_probe_ko') + suffix, 'err');
+        probeFailed = true;
+      } else {
+        toast(t('health.auth_details.cookies_probe_unknown') + suffix, 'warn');
+      }
+    } catch (e) {
+      toast(t('health.auth_details.cookies_probe_ko') + (e?.message ? ` — ${e.message}` : ''), 'err');
+      probeFailed = true;
     }
-  } catch (e) {
-    toast(t('health.auth_details.cookies_probe_ko') + (e?.message ? ` — ${e.message}` : ''), 'err');
-  }
-  await rafraichirHealth();
+    await rafraichirHealth();
+    if (probeFailed) throw new Error('');
+  }, { loadingText: t('common.testing'), errorToast: false });
 }
 
 function rendreBandeauAuthDashboard(authSante) {
@@ -4006,9 +4260,10 @@ function libelleRoleProcessus(role) {
   return tr !== key ? tr : role;
 }
 
-async function rafraichirHealth() {
-  try {
-    const h = await api(`/api/health?minutes=${STATE.healthMinutes}`);
+async function rafraichirHealth(btnEl) {
+  return withButtonFeedback(btnEl, async () => {
+    try {
+      const h = await api(`/api/health?minutes=${STATE.healthMinutes}`);
     const cur = h.courant || {};
     const hote = h.hote || {};
     const serie = h.serie || [];
@@ -4147,16 +4402,18 @@ async function rafraichirHealth() {
       }
     }
   } catch (e) {
-    // quiet background refresh
+    // quiet background refresh; rethrow on explicit Refresh click
+    if (btnEl) throw e;
   }
+  }, { mode: 'refresh', errorToast: Boolean(btnEl) });
 }
 
-async function testerHealthcheck() {
-  try {
+async function testerHealthcheck(btnEl) {
+  return withButtonFeedback(btnEl, async () => {
     const r = await api('/api/health/ping', { method: 'POST', body: '{}' });
     toast(r.message || t('toasts.hc_ping_sent'));
     rafraichirHealth();
-  } catch (e) { toast(e.message, 'err'); }
+  });
 }
 
 function rendreMajOutils(outils) {
@@ -4209,25 +4466,18 @@ function rendreMajOutils(outils) {
   }).join('');
 }
 
-async function verifierMajOutils(forcer) {
-  const btn = document.getElementById('btn-tools-check');
-  if (btn) { btn.disabled = true; btn.textContent = t('actions.checking_github'); }
-  try {
+async function verifierMajOutils(forcer, btnEl) {
+  const btn = btnEl || (forcer ? document.getElementById('btn-tools-check') : null);
+  return withButtonFeedback(btn, async () => {
     const r = await api(`/api/tools/check?force=${forcer ? 1 : 0}`);
     STATE.lastToolsData = r.outils || {};
     rendreMajOutils(STATE.lastToolsData);
-  } catch (e) {
-    toast(e.message, 'err');
-  } finally {
-    if (btn) { btn.disabled = false; btn.textContent = t('actions.check_updates'); }
-  }
+  }, { mode: 'refresh', loadingText: t('actions.checking_github') });
 }
 
 async function lancerMajOutil(outil, btnEl) {
   if (!confirm(t('confirm.update_tool', { tool: outil }))) return;
-  const origTxt = btnEl ? btnEl.textContent : '';
-  if (btnEl) { btnEl.disabled = true; btnEl.textContent = t('actions.updating_tool', { tool: outil }); }
-  try {
+  return withButtonFeedback(btnEl, async () => {
     const r = await api('/api/tools/update', { method: 'POST', body: JSON.stringify({ outil }) });
     toast(t('toasts.tool_updated', {
       tool: outil,
@@ -4236,14 +4486,12 @@ async function lancerMajOutil(outil, btnEl) {
       smoke: r.smoke_test,
     }));
     verifierMajOutils(true);
-  } catch (e) {
-    toast(e.message, 'err');
-    if (btnEl) { btnEl.disabled = false; btnEl.textContent = origTxt || t('actions.update_tool', { tool: outil }); }
-  }
+  }, { loadingText: t('actions.updating_tool', { tool: outil }) });
 }
 
 // Re-render dynamic views immediately when switching EN <-> FR
 I18N.onChange(() => {
+  _clearAllBtnFeedback();
   if (STATE.status) rendreDashboard(STATE.status);
   setSseBadge(STATE.sseStateKey);
   majBoutonAutoScroll();
