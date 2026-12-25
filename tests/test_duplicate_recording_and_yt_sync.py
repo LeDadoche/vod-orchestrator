@@ -20,8 +20,10 @@ from tests.test_orchestrateur_lot1a import orch_isole  # noqa: F401
 
 
 @pytest.fixture(autouse=True)
-def _reset_vod_catalog_cache(orch_isole, tmp_path):
-    orch_isole.FICHIER_VOD_CATALOG = str(tmp_path / "vod_catalog.json")
+def _reset_vod_catalog_cache(orch_isole, tmp_path, monkeypatch):
+    monkeypatch.setattr(orch_isole, "FICHIER_VOD_CATALOG", str(tmp_path / "vod_catalog.json"))
+    monkeypatch.setattr(orch_isole, "FICHIER_SECRETS", str(tmp_path / "secrets.json"))
+    monkeypatch.delenv("ORCH_WEB_TOKEN", raising=False)
     with orch_isole.lock_vod_catalog:
         orch_isole._cache_vod_catalog.clear()
     with orch_isole.lock_state:
