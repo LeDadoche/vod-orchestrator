@@ -421,15 +421,15 @@ def telecharger_video_legere_yt(
 
             cmd = [
                 "yt-dlp",
-                "--no-warnings",
                 "--no-part",
                 "--no-quiet",
                 "--progress",
                 "--newline",
                 "--progress-delta", "5",
                 "--socket-timeout", "15",
-                "--retries", "3",
+                "--retries", "1",
                 "--fragment-retries", "3",
+                "--sleep-requests", "1.5",
                 *ytdlp_cookies_args,
                 "--print", "after_move:%(format_id)s|%(ext)s|%(vcodec)s|%(width)sx%(height)s|%(fps)s",
                 *extra_args,
@@ -475,13 +475,25 @@ def telecharger_video_legere_yt(
                     return chemin
 
             derniere_erreur = res.sortie_extrait[-400:]
-            err_min = derniere_erreur.lower()
-            if "sign in to confirm" in err_min or "use --cookies" in err_min:
+            sortie_complete = "\n".join(res.lignes) if res.lignes else res.sortie_extrait
+            err_min = sortie_complete.lower()
+            import cookie_health
+            if (
+                cookie_health.erreur_indique_cookies_invalides(sortie_complete)
+                or cookie_health.erreur_indique_cookies_invalides(derniere_erreur)
+                or "sign in to confirm" in err_min
+                or "use --cookies" in err_min
+            ):
                 _invalider_cookies_passif(cookies_args, derniere_erreur)
                 raise RuntimeError(
                     f"YouTube authentication required by yt-dlp for {video_id} (current auth: {cookies_label}). "
                     f"Import Netscape cookies into 'yt_cookies.txt' (or configure 'yt_dlp_cookies_file' / "
                     f"'yt_dlp_cookies_browser' in Configuration). Details: {derniere_erreur}"
+                )
+            if "http error 403" in err_min or "403: forbidden" in err_min:
+                raise RuntimeError(
+                    f"yt-dlp blocked by YouTube (HTTP 403 Forbidden) for {video_id} "
+                    f"(auth={cookies_label}): {derniere_erreur}"
                 )
             if num_essai < len(strategies):
                 logger.warning(

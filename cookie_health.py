@@ -19,7 +19,7 @@ logger = logging.getLogger("OrchestrateurVOD.Cookies")
 
 COOKIES_AUTH_CLES = ("LOGIN_INFO", "SID", "SAPISID", "__Secure-3PSID", "__Secure-3PAPISID")
 COOKIES_AUTH_REQUIS = ("SAPISID", "__Secure-3PAPISID", "LOGIN_INFO")
-SONDE_AUTO = os.environ.get("ORCH_COOKIES_PROBE_AUTO", "1") != "0"  # background probe from the health API
+SONDE_AUTO = os.environ.get("ORCH_COOKIES_PROBE_AUTO", "0") == "1"  # manual-only by default (Test button)
 SONDE_INTERVALLE_SEC = 12 * 3600
 SONDE_URL = ":ytsubs"
 JOURS_ALERTE_DEFAUT = 7
@@ -28,6 +28,7 @@ NOM_ETAT = "yt_cookies_health.json"
 MARQUEURS_INVALIDES = (
     "sign in to confirm",
     "cookies are no longer valid",
+    "have likely been rotated",
     "use --cookies",
     "login details are needed",
 )
@@ -155,7 +156,7 @@ def tester_sonde(chemin_cookies, force=False, runner=None, notifier=None, interv
         fd, tmp_cookies = tempfile.mkstemp(prefix="yt_cookies_probe_", suffix=".txt")
         os.close(fd)
         shutil.copyfile(chemin_cookies, tmp_cookies)
-        cmd = ["yt-dlp", "--flat-playlist", "--playlist-end", "1", "--no-warnings",
+        cmd = ["yt-dlp", "--flat-playlist", "--playlist-end", "1",
                "--socket-timeout", "15", "--cookies", tmp_cookies, "--", SONDE_URL]
         if runner is not None:
             rc, sortie = runner(cmd)
@@ -163,12 +164,12 @@ def tester_sonde(chemin_cookies, force=False, runner=None, notifier=None, interv
             r = subprocess.run(cmd, capture_output=True, text=True, timeout=90,
                                encoding="utf-8", errors="replace")
             rc, sortie = r.returncode, (r.stderr or "") + (r.stdout or "")
-        if rc == 0:
-            resultat = "ok"
-        elif erreur_indique_cookies_invalides(sortie):
+        if erreur_indique_cookies_invalides(sortie):
             resultat = "invalid"
             detail = _nettoyer_detail(sortie)
             logger.warning("Cookie probe invalid: %s", detail or f"exit code {rc}")
+        elif rc == 0:
+            resultat = "ok"
         else:
             resultat = "unknown"  # network / yt-dlp problem: do not blame the cookies
             detail = _nettoyer_detail(sortie)

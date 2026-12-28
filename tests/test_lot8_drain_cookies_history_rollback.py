@@ -523,3 +523,106 @@ def test_retro_chapitres_cookies_copie_temp_nettoyage_et_invalidation_originale(
     assert int(os.path.getmtime(p)) == ancien_mtime
     assert m_inval.call_count == 1
     assert m_inval.call_args[0][0] == ["--cookies", str(p)]
+
+
+def test_cookie_health_sonde_rc0_avec_warning_cookies_rotated(tmp_path):
+    now = _time.time()
+    p = tmp_path / "yt_cookies.txt"
+    _ecrire_cookies(p, [f".youtube.com\tTRUE\t/\tTRUE\t{int(now + 90 * 86400)}\tSAPISID\tx"])
+    vues = {}
+    warning_msg = (
+        "WARNING: [youtube] The provided YouTube account cookies are no longer valid. "
+        "They have likely been rotated in the browser as a security measure."
+    )
+
+    def runner_rotated(cmd):
+        vues["cmd"] = cmd
+        return 0, warning_msg
+
+    n = _FakeNotifier()
+    assert cookie_health.SONDE_AUTO is False
+    res = cookie_health.tester_sonde(str(p), force=True, notifier=n, runner=runner_rotated)
+    assert "--no-warnings" not in vues["cmd"]
+    assert res["resultat"] == "invalid"
+    assert "cookies are no longer valid" in res["detail"]
+    assert cookie_health.evaluer(str(p))["niveau"] == "expired"
+    assert len(n.appels) == 1
+
+
+def test_retro_chapitres_invalide_cookies_rotated_puis_http_403(tmp_path):
+    from unittest.mock import patch
+    import retro_chapitres
+    from process_runner import ResultatCommande
+
+    now = _time.time()
+    p = tmp_path / "yt_cookies.txt"
+    _ecrire_cookies(p, [f".youtube.com\tTRUE\t/\tTRUE\t{int(now + 90 * 86400)}\tSAPISID\tx"])
+    dl_dir = tmp_path / "dl_403"
+    dl_dir.mkdir()
+
+    lignes_sortie = [
+        "WARNING: [youtube] The provided YouTube account cookies are no longer valid. "
+        "They have likely been rotated in the browser as a security measure.",
+        "ERROR: unable to download video data: HTTP Error 403: Forbidden",
+    ]
+    appels = []
+
+    def fake_exec_403(cmd, **kwargs):
+        appels.append(cmd)
+        return ResultatCommande(
+            returncode=1,
+            lignes=lignes_sortie,
+            sortie_extrait="\n".join(lignes_sortie),
+            duree_sec=0.2,
+        )
+
+    with patch("retro_chapitres.executer_commande_streamee", side_effect=fake_exec_403), \
+         patch("retro_chapitres._invalider_cookies_passif") as m_inval:
+        with pytest.raises(RuntimeError, match="YouTube authentication required"):
+            retro_chapitres.telecharger_video_legere_yt(
+                "abc12345678",
+                str(dl_dir),
+                cookies_file=str(p),
+                chemin_config=str(tmp_path / "inexistant.json"),
+            )
+
+    assert len(appels) == 1  # ne gaspille pas 3 tentatives inutiles
+    assert "--no-warnings" not in appels[0]
+    assert appels[0][appels[0].index("--retries") + 1] == "1"
+    assert appels[0][appels[0].index("--sleep-requests") + 1] == "1.5"
+    assert m_inval.call_count == 1
+    assert m_inval.call_args[0][0] == ["--cookies", str(p)]
+
+
+def test_retro_chapitres_stoppe_immediatement_sur_http_403_seul(tmp_path):
+    from unittest.mock import patch
+    import retro_chapitres
+    from process_runner import ResultatCommande
+
+    dl_dir = tmp_path / "dl_403_seul"
+    dl_dir.mkdir()
+    lignes_sortie = ["ERROR: unable to download video data: HTTP Error 403: Forbidden"]
+    appels = []
+
+    def fake_exec_403(cmd, **kwargs):
+        appels.append(cmd)
+        return ResultatCommande(
+            returncode=1,
+            lignes=lignes_sortie,
+            sortie_extrait="\n".join(lignes_sortie),
+            duree_sec=0.2,
+        )
+
+    with patch("retro_chapitres.executer_commande_streamee", side_effect=fake_exec_403), \
+         patch("retro_chapitres._invalider_cookies_passif") as m_inval:
+        with pytest.raises(RuntimeError, match="403 Forbidden"):
+            retro_chapitres.telecharger_video_legere_yt(
+                "abc12345678",
+                str(dl_dir),
+                chemin_config=str(tmp_path / "inexistant.json"),
+            )
+
+    assert len(appels) == 1
+    assert appels[0][appels[0].index("--retries") + 1] == "1"
+    assert appels[0][appels[0].index("--sleep-requests") + 1] == "1.5"
+    assert m_inval.call_count == 0
