@@ -15,6 +15,8 @@ import tempfile
 import threading
 import time
 
+from vod_common import valider_url_proxy
+
 logger = logging.getLogger("OrchestrateurVOD.Cookies")
 
 COOKIES_AUTH_CLES = ("LOGIN_INFO", "SID", "SAPISID", "__Secure-3PSID", "__Secure-3PAPISID")
@@ -130,18 +132,19 @@ def erreur_indique_cookies_invalides(texte):
 
 
 def _nettoyer_detail(texte, max_len=160):
-    """Returns a single-line sanitized snippet without leaking cookie values."""
+    """Returns a single-line sanitized snippet without leaking cookie values or proxy credentials."""
     t = str(texte or "")
     for line in t.splitlines():
         s = line.strip()
         if not s:
             continue
         s = re.sub(r"(?i)(cookie|authorization|set-cookie)\s*[:=]\s*\S+", r"\1=[REDACTED]", s)
+        s = re.sub(r"(?i)((?:https?|socks5h?)://)[^/\s@]+@", r"\1***@", s)
         return s[:max_len]
     return ""
 
 
-def tester_sonde(chemin_cookies, force=False, runner=None, notifier=None, intervalle=SONDE_INTERVALLE_SEC):
+def tester_sonde(chemin_cookies, force=False, runner=None, notifier=None, intervalle=SONDE_INTERVALLE_SEC, proxy=None):
     """Real lightweight yt-dlp probe, cached for `intervalle` seconds. Returns the probe dict."""
     if not os.path.isfile(chemin_cookies):
         return {}
@@ -150,6 +153,13 @@ def tester_sonde(chemin_cookies, force=False, runner=None, notifier=None, interv
         s = etat.get("sonde") or {}
         if not force and s and (time.time() - float(s.get("ts", 0))) < intervalle:
             return s
+    proxy_url = ""
+    if proxy:
+        try:
+            proxy_url = valider_url_proxy(proxy)
+        except ValueError as exc:
+            logger.warning("Cookie probe ignoring invalid proxy URL: %s", exc)
+            proxy_url = ""
     detail = ""
     tmp_cookies = None
     try:
@@ -157,7 +167,10 @@ def tester_sonde(chemin_cookies, force=False, runner=None, notifier=None, interv
         os.close(fd)
         shutil.copyfile(chemin_cookies, tmp_cookies)
         cmd = ["yt-dlp", "--flat-playlist", "--playlist-end", "1",
-               "--socket-timeout", "15", "--cookies", tmp_cookies, "--", SONDE_URL]
+               "--socket-timeout", "15"]
+        if proxy_url:
+            cmd.extend(["--proxy", proxy_url])
+        cmd.extend(["--cookies", tmp_cookies, "--", SONDE_URL])
         if runner is not None:
             rc, sortie = runner(cmd)
         else:

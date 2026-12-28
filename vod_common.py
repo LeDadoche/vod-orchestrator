@@ -16,7 +16,7 @@ import logging
 import tempfile
 import threading
 from datetime import datetime, timezone, timedelta
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlunparse
 
 try:
     from zoneinfo import ZoneInfo
@@ -258,6 +258,83 @@ def valider_url_http(url, https_uniquement=False):
         return False
     schemes_ok = ("https",) if https_uniquement else ("http", "https")
     return parsed.scheme.lower() in schemes_ok and bool(parsed.netloc)
+
+
+SCHEMAS_PROXY_AUTORISES = ("http", "https", "socks5", "socks5h")
+
+
+def valider_url_proxy(url):
+    """
+    Validates a proxy URL for yt-dlp (http, https, socks5, socks5h) with a non-empty hostname.
+    Empty string / None is allowed and returns "".
+    Rejects spaces, newlines, control characters, or leading '-' (anti-CLI argument injection).
+    """
+    if url is None:
+        return ""
+    if not isinstance(url, str):
+        raise ValueError("Invalid proxy URL: expected a string.")
+    if url == "":
+        return ""
+    if url.startswith("-"):
+        raise ValueError("Invalid proxy URL: must not start with '-'.")
+    if any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in url):
+        raise ValueError("Invalid proxy URL: whitespace and control characters are not allowed.")
+    try:
+        parsed = urlparse(url)
+    except Exception as exc:
+        raise ValueError(f"Invalid proxy URL: {exc}") from exc
+    scheme = (parsed.scheme or "").lower()
+    if scheme not in SCHEMAS_PROXY_AUTORISES:
+        raise ValueError(
+            f"Invalid proxy URL scheme '{parsed.scheme}': allowed schemes are http, https, socks5, socks5h."
+        )
+    try:
+        host = parsed.hostname
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError(f"Invalid proxy URL host or port: {exc}") from exc
+    if not host:
+        raise ValueError("Invalid proxy URL: hostname must not be empty.")
+    if port is not None and not (1 <= port <= 65535):
+        raise ValueError("Invalid proxy URL: port out of range (1-65535).")
+    return url
+
+
+def masquer_credentials_url(url):
+    """Masks any embedded credentials (user:pass@) in a URL before logging."""
+    if not url:
+        return ""
+    s = str(url).strip()
+    if not s:
+        return ""
+    try:
+        parsed = urlparse(s)
+        if not parsed.scheme or not parsed.hostname:
+            return re.sub(r"://[^/\s@]+@", "://***@", s)
+        host = parsed.hostname
+        if ":" in host and not host.startswith("["):
+            host = f"[{host}]"
+        try:
+            port = parsed.port
+        except ValueError:
+            port = None
+        host_port = f"{host}:{port}" if port is not None else host
+        has_creds = (
+            parsed.username is not None
+            or parsed.password is not None
+            or "@" in parsed.netloc
+        )
+        netloc = f"***@{host_port}" if has_creds else host_port
+        return urlunparse((
+            parsed.scheme,
+            netloc,
+            parsed.path,
+            parsed.params,
+            parsed.query,
+            parsed.fragment,
+        ))
+    except Exception:
+        return re.sub(r"://[^/\s@]+@", "://***@", s)
 
 
 # ==============================================================================

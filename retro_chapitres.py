@@ -3,6 +3,7 @@ import re
 import sys
 import json
 import time
+import random
 import shutil
 import logging
 import argparse
@@ -31,8 +32,10 @@ from vod_common import (
     ecrire_texte_atomique,
     extraire_date_vod,
     lire_json_avec_secours,
+    masquer_credentials_url,
     resoudre_chemins_runtime,
     valider_spec_cookies_browser,
+    valider_url_proxy,
     valider_video_id_youtube,
     verifier_permissions_secrets,
 )
@@ -52,6 +55,20 @@ DIR_BACKUPS = CHEMINS["dir_backups"]
 
 SCOPES_YOUTUBE = ["https://www.googleapis.com/auth/youtube"]
 quota_tracker = YouTubeQuotaTracker(FICHIER_QUOTA)
+
+DELAI_MIN_DEFAUT = 15.0
+DELAI_MAX_DEFAUT = 45.0
+PAUSE_EVERY_DEFAUT = 12
+PAUSE_MIN_DEFAUT = 120.0
+PAUSE_MAX_DEFAUT = 240.0
+
+
+class YtDlpAuthError(RuntimeError):
+    """Raised when yt-dlp fails due to invalid/expired/missing YouTube cookies or bot check."""
+
+
+class YtDlpBlockedError(RuntimeError):
+    """Raised when yt-dlp is blocked by YouTube with HTTP 403 Forbidden."""
 
 
 # ==============================================================================
@@ -266,6 +283,127 @@ def restaurer_depuis_backup(chemin_backup, apply=False, oauth_port=0, no_browser
 # 3. TÉLÉCHARGEMENT LÉGER TEMPORAIRE (VIDÉO SEULE 480p-720p VIA YT-DLP)
 # ==============================================================================
 
+def _charger_config_retro(chemin_config=None):
+    cfg_path = chemin_config or FICHIER_CONFIG
+    if cfg_path and os.path.isfile(cfg_path):
+        try:
+            data, _ = lire_json_avec_secours(cfg_path, autoriser_backup=True, type_attendu=dict)
+            if isinstance(data, dict):
+                return data
+        except Exception:
+            pass
+    return {}
+
+
+def resoudre_proxy_ytdlp(proxy=None, chemin_config=None):
+    """
+    Resolves the yt-dlp proxy URL with priority:
+    1. Explicit `proxy` argument
+    2. `ORCH_YTDLP_PROXY` environment variable
+    3. `yt_dlp_proxy` in `config.json`
+    4. "" (direct connection)
+    Always validates the resolved value via `valider_url_proxy`.
+    """
+    candidat = ""
+    if proxy is not None and str(proxy) != "":
+        candidat = str(proxy)
+    else:
+        env_val = os.environ.get("ORCH_YTDLP_PROXY", "")
+        if env_val != "":
+            candidat = env_val
+        else:
+            cfg = _charger_config_retro(chemin_config=chemin_config)
+            cfg_val = cfg.get("yt_dlp_proxy")
+            if cfg_val is not None and str(cfg_val) != "":
+                candidat = str(cfg_val)
+    return valider_url_proxy(candidat)
+
+
+def calculer_attente_lot(
+    nb_telechargements,
+    telechargement_effectue,
+    delay_fixe=None,
+    delay_min=DELAI_MIN_DEFAUT,
+    delay_max=DELAI_MAX_DEFAUT,
+    pause_every=PAUSE_EVERY_DEFAUT,
+    pause_min=PAUSE_MIN_DEFAUT,
+    pause_max=PAUSE_MAX_DEFAUT,
+    rng=None,
+):
+    """
+    Computes the wait duration before the next batch video: returns `(secondes, est_pause_longue)`.
+    - Returns `(0.0, False)` if no yt-dlp download occurred (`telechargement_effectue` is False).
+    - If `delay_fixe` is explicitly set (not None):
+      - `<= 0` disables all waits -> `(0.0, False)`.
+      - `> 0` returns exact `(float(delay_fixe), False)`.
+    - Otherwise inserts a long pause every `pause_every` downloads (`0` = disabled),
+      or a random delay between `delay_min` and `delay_max`.
+    """
+    if not telechargement_effectue:
+        return 0.0, False
+
+    if delay_fixe is not None:
+        d = float(delay_fixe)
+        return (d, False) if d > 0.0 else (0.0, False)
+
+    uniform_fn = rng.uniform if rng is not None else random.uniform
+
+    p_every = int(pause_every or 0)
+    if p_every > 0 and int(nb_telechargements) > 0 and (int(nb_telechargements) % p_every == 0):
+        p_min = max(0.0, float(pause_min))
+        p_max = max(p_min, float(pause_max))
+        if p_max <= 0.0:
+            return 0.0, False
+        return round(uniform_fn(p_min, p_max), 2), True
+
+    d_min = max(0.0, float(delay_min))
+    d_max = max(d_min, float(delay_max))
+    if d_max <= 0.0:
+        return 0.0, False
+    return round(uniform_fn(d_min, d_max), 2), False
+
+
+def resoudre_config_pacing(args=None, chemin_config=None):
+    """Resolves batch pacing parameters from config.json defaults and CLI overrides."""
+    cfg = _charger_config_retro(chemin_config=chemin_config)
+
+    def _cfg_float(cle, defaut):
+        try:
+            v = cfg.get(cle)
+            return max(0.0, float(v)) if v is not None else defaut
+        except (TypeError, ValueError):
+            return defaut
+
+    def _cfg_int(cle, defaut):
+        try:
+            v = cfg.get(cle)
+            return max(0, int(v)) if v is not None else defaut
+        except (TypeError, ValueError):
+            return defaut
+
+    delay_fixe = getattr(args, "delay", None) if args is not None else None
+    delay_min = getattr(args, "delay_min", None) if args is not None else None
+    delay_max = getattr(args, "delay_max", None) if args is not None else None
+    pause_every = getattr(args, "pause_every", None) if args is not None else None
+    pause_min = getattr(args, "pause_min", None) if args is not None else None
+    pause_max = getattr(args, "pause_max", None) if args is not None else None
+
+    d_min = max(0.0, float(delay_min)) if delay_min is not None else _cfg_float("yt_dlp_delay_min_sec", DELAI_MIN_DEFAUT)
+    d_max = max(d_min, float(delay_max)) if delay_max is not None else max(d_min, _cfg_float("yt_dlp_delay_max_sec", DELAI_MAX_DEFAUT))
+    p_every = max(0, int(pause_every)) if pause_every is not None else _cfg_int("yt_dlp_pause_every_n", PAUSE_EVERY_DEFAUT)
+    p_min = max(0.0, float(pause_min)) if pause_min is not None else _cfg_float("yt_dlp_pause_min_sec", PAUSE_MIN_DEFAUT)
+    p_max = max(p_min, float(pause_max)) if pause_max is not None else max(p_min, _cfg_float("yt_dlp_pause_max_sec", PAUSE_MAX_DEFAUT))
+
+    return {
+        "delay_fixe": float(delay_fixe) if delay_fixe is not None else None,
+        "delay_min": d_min,
+        "delay_max": d_max,
+        "pause_every": p_every,
+        "pause_min": p_min,
+        "pause_max": p_max,
+    }
+
+
 def resoudre_options_cookies_ytdlp(cookies_file=None, cookies_browser=None, chemin_config=None):
     """
     Résout les arguments officiels d'authentification yt-dlp (`--cookies` ou `--cookies-from-browser`).
@@ -276,15 +414,8 @@ def resoudre_options_cookies_ytdlp(cookies_file=None, cookies_browser=None, chem
     4. Fichier `yt_cookies.txt` présent automatiquement dans `DIR_CONFIG` ou `DIR_SCRIPT`
     Retourne `(args_ytdlp: list[str], description: str)`.
     """
-    cfg = {}
     cfg_path = chemin_config or FICHIER_CONFIG
-    if cfg_path and os.path.isfile(cfg_path):
-        try:
-            data, _ = lire_json_avec_secours(cfg_path, autoriser_backup=True, type_attendu=dict)
-            if isinstance(data, dict):
-                cfg = data
-        except Exception:
-            pass
+    cfg = _charger_config_retro(chemin_config=cfg_path)
 
     f_cand = (
         str(cookies_file or "").strip()
@@ -356,11 +487,13 @@ def telecharger_video_legere_yt(
     cookies_browser=None,
     chemin_config=None,
     on_progress=None,
+    proxy=None,
 ):
     """
     Télécharge uniquement le flux vidéo (sans audio) le plus léger en 720p (ou 480p/360p).
     Intègre :
     - Support officiel `--cookies` / `--cookies-from-browser` (authentification YouTube).
+    - Support optionnel `--proxy` (ex. Cloudflare WARP local http://127.0.0.1:1080).
     - Forçage IPv4 (--force-ipv4) + timeout court (--socket-timeout 15 --retries 3)
       pour éviter de rester bloqué 4 min sur un nœud CDN Google injoignable.
     - Repli automatique sur un autre client/format YouTube pour obtenir un autre serveur CDN.
@@ -372,6 +505,9 @@ def telecharger_video_legere_yt(
         cookies_browser=cookies_browser,
         chemin_config=chemin_config,
     )
+    proxy_url = resoudre_proxy_ytdlp(proxy=proxy, chemin_config=chemin_config)
+    proxy_args = ["--proxy", proxy_url] if proxy_url else []
+    proxy_log = f", proxy={masquer_credentials_url(proxy_url)}" if proxy_url else ""
     q = int(quality)
     if q <= 360:
         fmt_sel = "bv[height<=360][height>=240]/bv[height<=360]/b[height<=360]"
@@ -431,6 +567,7 @@ def telecharger_video_legere_yt(
                 "--fragment-retries", "3",
                 "--sleep-requests", "1.5",
                 *ytdlp_cookies_args,
+                *proxy_args,
                 "--print", "after_move:%(format_id)s|%(ext)s|%(vcodec)s|%(width)sx%(height)s|%(fps)s",
                 *extra_args,
                 "-o", sortie_tpl,
@@ -439,7 +576,7 @@ def telecharger_video_legere_yt(
             ]
             t0 = time.time()
             logger.info(
-                f"[Light DL] Attempt {num_essai}/{len(strategies)} ({nom_strat}, {q}p video-only, auth={cookies_label}) "
+                f"[Light DL] Attempt {num_essai}/{len(strategies)} ({nom_strat}, {q}p video-only, auth={cookies_label}{proxy_log}) "
                 f"for {video_id}..."
             )
             def _on_line_ytdlp(ligne):
@@ -485,13 +622,13 @@ def telecharger_video_legere_yt(
                 or "use --cookies" in err_min
             ):
                 _invalider_cookies_passif(cookies_args, derniere_erreur)
-                raise RuntimeError(
+                raise YtDlpAuthError(
                     f"YouTube authentication required by yt-dlp for {video_id} (current auth: {cookies_label}). "
                     f"Import Netscape cookies into 'yt_cookies.txt' (or configure 'yt_dlp_cookies_file' / "
                     f"'yt_dlp_cookies_browser' in Configuration). Details: {derniere_erreur}"
                 )
             if "http error 403" in err_min or "403: forbidden" in err_min:
-                raise RuntimeError(
+                raise YtDlpBlockedError(
                     f"yt-dlp blocked by YouTube (HTTP 403 Forbidden) for {video_id} "
                     f"(auth={cookies_label}): {derniere_erreur}"
                 )
@@ -533,7 +670,11 @@ def traiter_video_youtube(
     dl_quality=720,
     cookies_file=None,
     cookies_browser=None,
+    proxy=None,
+    meta_out=None,
 ):
+    if isinstance(meta_out, dict):
+        meta_out["downloaded"] = False
     item = recuperer_infos_video_yt(youtube, video_id)
     snippet = item["snippet"]
     titre = snippet.get("title", "")
@@ -596,7 +737,10 @@ def traiter_video_youtube(
                     quality=dl_quality,
                     cookies_file=cookies_file,
                     cookies_browser=cookies_browser,
+                    proxy=proxy,
                 )
+                if isinstance(meta_out, dict):
+                    meta_out["downloaded"] = True
 
             debug_vid = os.path.join(dossier_debug, video_id) if dossier_debug else None
             resultat = detecter_chapitres_video(
@@ -694,6 +838,8 @@ def main():
                         help="Path to a Netscape cookies file for yt-dlp (e.g. yt_cookies.txt)")
     parser.add_argument("--cookies-from-browser", dest="cookies_browser", default=None,
                         help="Browser spec for yt-dlp --cookies-from-browser (e.g. firefox)")
+    parser.add_argument("--proxy", default=None,
+                        help="Dedicated proxy URL for yt-dlp (e.g. http://127.0.0.1:1080); overrides yt_dlp_proxy")
     parser.add_argument("--roi", default=None,
                         help="Manual relative ROI override 'x1,y1,x2,y2'")
     parser.add_argument("--maps-json", default=FICHIER_MAPS_RUNTIME,
@@ -712,8 +858,18 @@ def main():
                         help="With --playlist: 1-based starting index (default: 1)")
     parser.add_argument("--end-index", type=int, default=0,
                         help="With --playlist: 1-based inclusive end index (e.g. --start-index 1 --end-index 15)")
-    parser.add_argument("--delay", type=float, default=3.0,
-                        help="Delay in seconds between playlist videos (default: 3s)")
+    parser.add_argument("--delay", type=float, default=None,
+                        help="Explicit fixed delay in seconds between downloaded videos (--delay 0 disables all pauses)")
+    parser.add_argument("--delay-min", type=float, default=None,
+                        help="Minimum random delay in seconds between downloaded videos (default: config or 15s)")
+    parser.add_argument("--delay-max", type=float, default=None,
+                        help="Maximum random delay in seconds between downloaded videos (default: config or 45s)")
+    parser.add_argument("--pause-every", type=int, default=None,
+                        help="Insert a periodic long pause every N downloaded videos (default: config or 12; 0 = disabled)")
+    parser.add_argument("--pause-min", type=float, default=None,
+                        help="Minimum periodic long pause in seconds (default: config or 120s)")
+    parser.add_argument("--pause-max", type=float, default=None,
+                        help="Maximum periodic long pause in seconds (default: config or 240s)")
 
     args = parser.parse_args()
     roi_ov = parser_roi_str(args.roi) if args.roi else None
@@ -760,6 +916,10 @@ def main():
         print("Stats:", json.dumps(res["stats"], ensure_ascii=False))
         return
 
+    # Validate proxy configuration upfront before running API/download batches
+    resoudre_proxy_ytdlp(proxy=args.proxy)
+    pacing_cfg = resoudre_config_pacing(args)
+
     youtube = creer_client_youtube(oauth_port=args.oauth_port, no_browser=args.no_browser)
     cache_moteurs = {}
 
@@ -771,10 +931,11 @@ def main():
                 if m:
                     cibles.append(extraire_video_id(m))
 
-        ok, echecs_ids = 0, []
+        ok, echecs_ids, nb_dl = 0, [], 0
         for i_vid, vid in enumerate(cibles, start=1):
             if len(cibles) > 1:
                 logger.info(f"\n[Video {i_vid}/{len(cibles)}] {vid}")
+            meta_vid = {}
             try:
                 succes = traiter_video_youtube(
                     youtube=youtube,
@@ -794,11 +955,24 @@ def main():
                     dl_quality=args.quality,
                     cookies_file=args.cookies_file,
                     cookies_browser=args.cookies_browser,
+                    proxy=args.proxy,
+                    meta_out=meta_vid,
                 )
                 if succes:
                     ok += 1
                 else:
                     echecs_ids.append(vid)
+            except (YtDlpAuthError, YtDlpBlockedError) as e:
+                echecs_ids.append(vid)
+                restantes = cibles[i_vid - 1:]
+                flag_apply = " --apply" if args.apply else ""
+                label_err = "YouTube Auth" if isinstance(e, YtDlpAuthError) else "YouTube 403 Blocked"
+                logger.error(
+                    f"[{label_err}] Fatal yt-dlp error on {vid}: {e}\n"
+                    f"Stopping batch immediately to avoid further YouTube blocks.\n"
+                    f"Resume command:\n  python retro_chapitres.py --video {' '.join(restantes)}{flag_apply}"
+                )
+                break
             except Exception as e:
                 echecs_ids.append(vid)
                 type_q = est_erreur_quota_http(e)
@@ -815,8 +989,23 @@ def main():
                     break
                 logger.error(f"[Video] Error on {vid}: {e}", exc_info=True)
 
-            if i_vid < len(cibles) and args.delay > 0:
-                time.sleep(args.delay)
+            dl_effectue = bool(meta_vid.get("downloaded"))
+            if dl_effectue:
+                nb_dl += 1
+            if i_vid < len(cibles):
+                attente, est_pause_longue = calculer_attente_lot(
+                    nb_telechargements=nb_dl,
+                    telechargement_effectue=dl_effectue,
+                    **pacing_cfg,
+                )
+                if attente > 0:
+                    if est_pause_longue:
+                        logger.info(
+                            f"[Pacing] Periodic long pause after {nb_dl} yt-dlp download(s): waiting {attente:.1f}s..."
+                        )
+                    else:
+                        logger.info(f"[Pacing] Waiting {attente:.1f}s before next video...")
+                    time.sleep(attente)
 
         if len(cibles) > 1:
             logger.info(f"\n=== Processing finished: {ok}/{len(cibles)} OK ===")
@@ -853,7 +1042,7 @@ def main():
             f"Selected batch: {nb_lot} video(s) (index {debut + 1} to {fin_reelle})."
         )
 
-        ok, echecs = 0, 0
+        ok, echecs, nb_dl = 0, 0, 0
         echecs_details = []
         prochain_index = debut + 1
         try:
@@ -861,6 +1050,7 @@ def main():
                 idx_pl = debut + num_lot
                 prochain_index = idx_pl
                 logger.info(f"\n[Batch {num_lot}/{nb_lot} | Playlist {idx_pl}/{total_pl}] {vid} - {titre}")
+                meta_vid = {}
                 try:
                     succes = traiter_video_youtube(
                         youtube=youtube,
@@ -877,6 +1067,10 @@ def main():
                         translate_existing=args.translate_existing,
                         force_ocr=args.force_ocr,
                         dl_quality=args.quality,
+                        cookies_file=args.cookies_file,
+                        cookies_browser=args.cookies_browser,
+                        proxy=args.proxy,
+                        meta_out=meta_vid,
                     )
                     if succes:
                         ok += 1
@@ -885,6 +1079,18 @@ def main():
                         echecs_details.append((idx_pl, vid, titre, "too few chapters"))
                 except KeyboardInterrupt:
                     raise
+                except (YtDlpAuthError, YtDlpBlockedError) as e:
+                    echecs += 1
+                    echecs_details.append((idx_pl, vid, titre, str(e).splitlines()[0][:120]))
+                    flag_apply = " --apply" if args.apply else ""
+                    label_err = "YouTube Auth" if isinstance(e, YtDlpAuthError) else "YouTube 403 Blocked"
+                    logger.error(
+                        f"[{label_err}] Fatal yt-dlp error on [{idx_pl}/{total_pl}] {vid}: {e}\n"
+                        f"Stopping batch immediately to avoid further YouTube blocks.\n"
+                        f"Resume command: "
+                        f"python retro_chapitres.py --playlist \"{pl_id}\" --start-index {idx_pl}{flag_apply}"
+                    )
+                    break
                 except Exception as e:
                     echecs += 1
                     echecs_details.append((idx_pl, vid, titre, str(e).splitlines()[0][:120]))
@@ -904,8 +1110,23 @@ def main():
                     logger.error(f"[Playlist] Error on {vid}: {e}", exc_info=True)
 
                 prochain_index = idx_pl + 1
-                if num_lot < nb_lot and args.delay > 0:
-                    time.sleep(args.delay)
+                dl_effectue = bool(meta_vid.get("downloaded"))
+                if dl_effectue:
+                    nb_dl += 1
+                if num_lot < nb_lot:
+                    attente, est_pause_longue = calculer_attente_lot(
+                        nb_telechargements=nb_dl,
+                        telechargement_effectue=dl_effectue,
+                        **pacing_cfg,
+                    )
+                    if attente > 0:
+                        if est_pause_longue:
+                            logger.info(
+                                f"[Pacing] Periodic long pause after {nb_dl} yt-dlp download(s): waiting {attente:.1f}s..."
+                            )
+                        else:
+                            logger.info(f"[Pacing] Waiting {attente:.1f}s before next video...")
+                        time.sleep(attente)
         except KeyboardInterrupt:
             logger.warning(
                 f"\n[Playlist] Interrupted (Ctrl+C). "

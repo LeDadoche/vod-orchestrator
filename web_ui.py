@@ -15,6 +15,7 @@ import os
 import re
 import sys
 import json
+import math
 import time
 import uuid
 import zlib
@@ -47,6 +48,7 @@ from vod_common import (
     resoudre_chemins_runtime,
     sanitiser_segment_chemin,
     valider_spec_cookies_browser,
+    valider_url_proxy,
 )
 import cookie_health
 from discord_notifier import DiscordNotifier, EVENEMENTS_DISCORD_DEFAUT
@@ -107,6 +109,12 @@ CLES_CONFIG_EDITABLES = {
     "web_ui_port": (int, 8080),
     "yt_dlp_cookies_file": (str, ""),
     "yt_dlp_cookies_browser": (str, ""),
+    "yt_dlp_proxy": (str, ""),
+    "yt_dlp_delay_min_sec": (float, 15.0),
+    "yt_dlp_delay_max_sec": (float, 45.0),
+    "yt_dlp_pause_every_n": (int, 12),
+    "yt_dlp_pause_min_sec": (float, 120.0),
+    "yt_dlp_pause_max_sec": (float, 240.0),
     "discord_notifications_activer": (bool, True),
     "discord_notif_live_demarre": (bool, True),
     "discord_notif_upload_reussi": (bool, True),
@@ -1073,6 +1081,18 @@ class WebUIContext:
                 return cand
         return os.path.join(self.dir_config, "yt_cookies.txt")
 
+    def resoudre_proxy_ytdlp(self):
+        """Resolves yt-dlp proxy URL from config.json with fallback to ORCH_YTDLP_PROXY."""
+        cfg = self.lire_config()
+        brut = str(cfg.get("yt_dlp_proxy") or "").strip() or os.environ.get("ORCH_YTDLP_PROXY", "").strip()
+        if not brut:
+            return ""
+        try:
+            return valider_url_proxy(brut)
+        except ValueError as e:
+            logger.warning(f"[Web UI] Ignoring invalid yt_dlp_proxy: {e}")
+            return ""
+
     def _planifier_sonde_cookies(self, p_cookies):
         """Runs the cached (12h) real yt-dlp probe in the background (never blocks the API)."""
         if not cookie_health.SONDE_AUTO or getattr(self, "_sonde_cookies_en_cours", False):
@@ -1081,10 +1101,11 @@ class WebUIContext:
         if s and (time.time() - float(s.get("ts", 0))) < cookie_health.SONDE_INTERVALLE_SEC:
             return
         self._sonde_cookies_en_cours = True
+        proxy = self.resoudre_proxy_ytdlp()
 
         def _t():
             try:
-                cookie_health.tester_sonde(p_cookies, notifier=self.discord_notifier)
+                cookie_health.tester_sonde(p_cookies, notifier=self.discord_notifier, proxy=proxy)
             finally:
                 self._sonde_cookies_en_cours = False
 
@@ -1095,7 +1116,8 @@ class WebUIContext:
         p = self.resoudre_chemin_cookies()
         if not os.path.isfile(p):
             return {"ok": False, "message": "yt_cookies.txt missing."}
-        sonde = cookie_health.tester_sonde(p, force=True, notifier=self.discord_notifier)
+        proxy = self.resoudre_proxy_ytdlp()
+        sonde = cookie_health.tester_sonde(p, force=True, notifier=self.discord_notifier, proxy=proxy)
         item = next((i for i in self.diagnostiquer_sante_auth()["items"] if i["id"] == "yt_cookies"), {})
         detail = str(sonde.get("detail") or "")
         return {"ok": sonde.get("resultat") == "ok", "sonde": sonde, "detail": detail, "item": item}
@@ -2894,21 +2916,62 @@ def _creer_handler(ctx: WebUIContext):
                         if type_cible is bool:
                             cfg[cle] = bool(val)
                         elif type_cible is int:
-                            cfg[cle] = int(val)
+                            if isinstance(val, bool):
+                                raise ValueError("Boolean not allowed for int")
+                            i_val = int(val)
+                            if cle == "yt_dlp_pause_every_n" and i_val < 0:
+                                raise ValueError("Must be >= 0")
+                            cfg[cle] = i_val
                         elif type_cible is float:
-                            cfg[cle] = float(val)
+                            if isinstance(val, bool):
+                                raise ValueError("Boolean not allowed for float")
+                            f_val = float(val)
+                            if not math.isfinite(f_val):
+                                raise ValueError("Must be finite")
+                            if cle in (
+                                "yt_dlp_delay_min_sec",
+                                "yt_dlp_delay_max_sec",
+                                "yt_dlp_pause_min_sec",
+                                "yt_dlp_pause_max_sec",
+                            ) and f_val < 0.0:
+                                raise ValueError("Must be >= 0")
+                            cfg[cle] = f_val
                         else:
-                            s_val = str(val).strip()
-                            if cle == "yt_dlp_cookies_browser" and s_val:
-                                s_val = valider_spec_cookies_browser(s_val)
-                            elif cle == "web_ui_host":
-                                if not s_val or any(c.isspace() for c in s_val):
-                                    raise ValueError("Invalid listen address")
+                            if cle == "yt_dlp_proxy":
+                                if val is None:
+                                    s_val = ""
+                                elif isinstance(val, str):
+                                    s_val = valider_url_proxy(val)
+                                else:
+                                    raise ValueError("Invalid proxy URL")
+                            else:
+                                s_val = str(val).strip()
+                                if cle == "yt_dlp_cookies_browser" and s_val:
+                                    s_val = valider_spec_cookies_browser(s_val)
+                                elif cle == "web_ui_host":
+                                    if not s_val or any(c.isspace() for c in s_val):
+                                        raise ValueError("Invalid listen address")
                             cfg[cle] = s_val
                         modifs += 1
                     except (ValueError, TypeError):
                         self._envoyer_json({"error": f"Invalid value for '{cle}'"}, status=HTTPStatus.BAD_REQUEST)
                         return
+                if ("yt_dlp_delay_min_sec" in body or "yt_dlp_delay_max_sec" in body) and (
+                    float(cfg.get("yt_dlp_delay_max_sec", 45.0)) < float(cfg.get("yt_dlp_delay_min_sec", 15.0))
+                ):
+                    self._envoyer_json(
+                        {"error": "Invalid value for 'yt_dlp_delay_max_sec': must be >= yt_dlp_delay_min_sec"},
+                        status=HTTPStatus.BAD_REQUEST,
+                    )
+                    return
+                if ("yt_dlp_pause_min_sec" in body or "yt_dlp_pause_max_sec" in body) and (
+                    float(cfg.get("yt_dlp_pause_max_sec", 240.0)) < float(cfg.get("yt_dlp_pause_min_sec", 120.0))
+                ):
+                    self._envoyer_json(
+                        {"error": "Invalid value for 'yt_dlp_pause_max_sec': must be >= yt_dlp_pause_min_sec"},
+                        status=HTTPStatus.BAD_REQUEST,
+                    )
+                    return
                 ecrire_json_atomique(ctx.fichier_config, cfg, garder_backup=True)
                 if ctx.orch is not None:
                     ctx.orch.recharger_parametres_config()
