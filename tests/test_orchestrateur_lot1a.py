@@ -168,6 +168,16 @@ def test_cache_sidecar_chapitres_evite_recalcul_ocr(orch_isole):
     assert bloc == contenu_chap
 
 
+def test_chapitres_avant_envoi_pour_non_repertoriees_selon_reglage(orch_isole):
+    orch = orch_isole
+    active = {"visibilite_youtube": "unlisted", "auto_chapters": True}
+    coupee = {"visibilite_youtube": "unlisted", "auto_chapters": False}
+    assert orch.doit_generer_chapitres(active) is False
+    with patch.object(orch, "AUTO_CHAPTERS_UNIQUEMENT_PUBLIC", False):
+        assert orch.doit_generer_chapitres(active) is True
+        assert orch.doit_generer_chapitres(coupee) is False
+
+
 def test_verifier_live_chzzk_content_null_ne_crashe_pas(orch_isole):
     orch = orch_isole
     fake_resp = MagicMock()

@@ -1138,16 +1138,12 @@ class WebUIContext:
         return os.path.join(self.dir_config, "yt_cookies.txt")
 
     def resoudre_proxy_ytdlp(self):
-        """Resolves yt-dlp proxy URL from config.json with fallback to ORCH_YTDLP_PROXY."""
+        """
+        Resolves yt-dlp proxy URL from config.json with fallback to ORCH_YTDLP_PROXY.
+        Returned as configured: `cookie_health.tester_sonde` validates it and blocks the probe if invalid.
+        """
         cfg = self.lire_config()
-        brut = str(cfg.get("yt_dlp_proxy") or "").strip() or os.environ.get("ORCH_YTDLP_PROXY", "").strip()
-        if not brut:
-            return ""
-        try:
-            return valider_url_proxy(brut)
-        except ValueError as e:
-            logger.warning(f"[Web UI] Ignoring invalid yt_dlp_proxy: {e}")
-            return ""
+        return str(cfg.get("yt_dlp_proxy") or "").strip() or os.environ.get("ORCH_YTDLP_PROXY", "").strip()
 
     def _planifier_sonde_cookies(self, p_cookies):
         """Runs the cached (12h) real yt-dlp probe in the background (never blocks the API)."""

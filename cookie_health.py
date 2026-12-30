@@ -153,16 +153,16 @@ def tester_sonde(chemin_cookies, force=False, runner=None, notifier=None, interv
         s = etat.get("sonde") or {}
         if not force and s and (time.time() - float(s.get("ts", 0))) < intervalle:
             return s
-    proxy_url = ""
-    if proxy:
-        try:
-            proxy_url = valider_url_proxy(proxy)
-        except ValueError as exc:
-            logger.warning("Cookie probe ignoring invalid proxy URL: %s", exc)
-            proxy_url = ""
     detail = ""
     tmp_cookies = None
     try:
+        proxy_url = ""
+        if proxy:
+            try:
+                proxy_url = valider_url_proxy(proxy)
+            except ValueError:
+                # Never fall back to a direct connection. The parser message may quote credentials: drop it.
+                raise ValueError("Invalid yt-dlp proxy URL: test blocked, no direct connection used") from None
         fd, tmp_cookies = tempfile.mkstemp(prefix="yt_cookies_probe_", suffix=".txt")
         os.close(fd)
         shutil.copyfile(chemin_cookies, tmp_cookies)

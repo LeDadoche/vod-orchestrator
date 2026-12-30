@@ -117,7 +117,23 @@ def test_cookie_health_tester_sonde_passes_proxy(tmp_path):
     assert seen["cmd"][seen["cmd"].index("--proxy") + 1] == "http://127.0.0.1:1080"
 
 
-def test_cookie_health_tester_sonde_ignores_invalid_proxy_and_redacts_creds(tmp_path):
+@pytest.mark.parametrize("bad", ["file:///etc/passwd", "htp://127.0.0.1:1080", "http://alice:topsecret@127.0.0.1:abc"])
+def test_cookie_health_tester_sonde_blocks_invalid_proxy(tmp_path, bad):
+    p = tmp_path / "yt_cookies.txt"
+    _write_sample_cookies(p)
+    calls = []
+
+    res = cookie_health.tester_sonde(
+        str(p), force=True, runner=lambda cmd: calls.append(cmd) or (0, ""), proxy=bad,
+    )
+    assert calls == []  # yt-dlp never launched: no direct connection
+    assert res["resultat"] == "unknown"
+    assert "blocked" in res["detail"]
+    assert "topsecret" not in res["detail"]
+    assert cookie_health.lire_etat(str(p))["invalide"] is False
+
+
+def test_cookie_health_tester_sonde_redacts_creds(tmp_path):
     p = tmp_path / "yt_cookies.txt"
     _write_sample_cookies(p)
     seen = {}
@@ -130,9 +146,9 @@ def test_cookie_health_tester_sonde_ignores_invalid_proxy_and_redacts_creds(tmp_
         str(p),
         force=True,
         runner=fake_runner,
-        proxy="file:///etc/passwd",
+        proxy="http://alice:topsecret@127.0.0.1:1080",
     )
-    assert "--proxy" not in seen["cmd"]
+    assert "--proxy" in seen["cmd"]
     assert res["resultat"] == "unknown"
     assert "topsecret" not in res["detail"]
     assert "alice" not in res["detail"]
@@ -179,6 +195,18 @@ def test_webui_cookie_probe_uses_config_proxy_and_env_fallback(tmp_path, monkeyp
     monkeypatch.setenv("ORCH_YTDLP_PROXY", "socks5h://127.0.0.1:1080")
     ctx.tester_cookies_ytdlp()
     assert calls[-1][1]["proxy"] == "socks5h://127.0.0.1:1080"
+
+    # Invalid config proxy is forwarded as is (the probe blocks it), never replaced by a direct connection
+    (cfg_dir / "config.json").write_text(
+        json.dumps({"base_dir": str(data_dir), "yt_dlp_proxy": "htp://127.0.0.1:1080"}),
+        encoding="utf-8",
+    )
+    ctx.tester_cookies_ytdlp()
+    assert calls[-1][1]["proxy"] == "htp://127.0.0.1:1080"
+    (cfg_dir / "config.json").write_text(
+        json.dumps({"base_dir": str(data_dir), "yt_dlp_proxy": ""}),
+        encoding="utf-8",
+    )
 
     # Background probe _planifier_sonde_cookies also forwards resolved proxy
     monkeypatch.setattr(cookie_health, "SONDE_AUTO", True)
