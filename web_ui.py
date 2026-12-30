@@ -130,6 +130,26 @@ CLES_CONFIG_EDITABLES = {
 
 EXTENSIONS_VIDEO_AUTORISEES = (".mp4", ".mkv", ".ts", ".webm", ".mov")
 
+# Wrong-token throttling, per client address (a valid session cookie is never throttled)
+AUTH_ECHECS_MAX = 10
+AUTH_ECHECS_FENETRE_SEC = 300
+
+ENTETES_SECURITE = {
+    # 'unsafe-inline' is required by the inline scripts and handlers of index.html
+    "Content-Security-Policy": (
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; "
+        "form-action 'self'; frame-ancestors 'none'"
+    ),
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Cross-Origin-Resource-Policy": "same-origin",
+}
+MSG_SECRETS_REFUSES = (
+    "Secrets are never exported or restored through the Web UI. Use sauvegarde_secrets.py (encrypted archive)."
+)
+
 
 def detecter_ip_lan_locale():
     """Determines the primary local IPv4 address (useful for displaying the LAN/WireGuard URL)."""
@@ -884,6 +904,9 @@ class WebUIContext:
                     f"[Web UI] {e}: access locked. Fix secrets.json (or set ORCH_WEB_TOKEN), then restart."
                 )
 
+        self._echecs_auth = {}
+        self._lock_echecs_auth = threading.Lock()
+
         # Ephemeral debug crops stored under base_dir (compatible with Linux ProtectSystem=strict)
         self.dir_debug_crops = os.path.join(self.base_dir, "debug_crops")
         self.dir_state = os.path.dirname(os.path.abspath(self.fichier_state))
@@ -921,6 +944,31 @@ class WebUIContext:
             pipeline_tracker=self.pipeline_tracker,
             on_pipeline_persist=self._persist_pipeline_cb,
         )
+
+    def auth_bloquee(self, ip):
+        """True while this address has too many recent wrong tokens."""
+        with self._lock_echecs_auth:
+            nb, debut = self._echecs_auth.get(ip, (0, 0.0))
+            return nb >= AUTH_ECHECS_MAX and time.monotonic() - debut < AUTH_ECHECS_FENETRE_SEC
+
+    def noter_echec_auth(self, ip):
+        maintenant = time.monotonic()
+        with self._lock_echecs_auth:
+            self._echecs_auth = {
+                k: v for k, v in self._echecs_auth.items() if maintenant - v[1] < AUTH_ECHECS_FENETRE_SEC
+            }
+            nb, debut = self._echecs_auth.get(ip, (0, maintenant))
+            nb += 1
+            # The window restarts when the limit is reached: full-length block
+            self._echecs_auth[ip] = (nb, maintenant if nb == AUTH_ECHECS_MAX else debut)
+        if nb == AUTH_ECHECS_MAX:
+            logger.warning(
+                f"[Web UI] {nb} wrong access tokens from {ip}: refused for {AUTH_ECHECS_FENETRE_SEC // 60} minutes."
+            )
+
+    def oublier_echecs_auth(self, ip):
+        with self._lock_echecs_auth:
+            self._echecs_auth.pop(ip, None)
 
     def persister_pipeline_si_possible(self):
         if self._persist_pipeline_cb is not None:
@@ -1304,6 +1352,8 @@ class WebUIContext:
             chemin_cible = os.path.join(self.dir_config, "yt_cookies.txt")
             cfg["yt_dlp_cookies_file"] = "yt_cookies.txt"
             ecrire_json_atomique(self.fichier_config, cfg, garder_backup=True)
+        if not chemin_cible.lower().endswith(".txt"):
+            raise ValueError("The configured cookies file must be a .txt file.")
 
         ecrire_texte_atomique(chemin_cible, texte if texte.endswith("\n") else texte + "\n", permissions=0o600)
         if self.orch is not None:
@@ -1543,15 +1593,20 @@ class WebUIContext:
         resultats.sort(key=lambda x: x["mtime"], reverse=True)
         return resultats[:60]
 
-    def sauvegarder_cache_chapitres_local(self, chemin_video, bloc_chapitres):
-        """Saves validated/edited chapters into `<video>.chapters.txt` (restricted to BASE_DIR)."""
-        chemin_abs = os.path.abspath(str(chemin_video or "").strip())
+    def verifier_chemin_dans_base(self, chemin):
+        """Returns the absolute path, or raises `ValueError` if it is outside BASE_DIR."""
+        chemin_abs = os.path.abspath(str(chemin or "").strip())
         base_abs = os.path.abspath(self.base_dir)
         try:
             if os.path.commonpath([base_abs, chemin_abs]) != base_abs:
                 raise ValueError("Path is outside the allowed recordings directory.")
         except ValueError as e:
             raise ValueError("Path is outside the allowed recordings directory.") from e
+        return chemin_abs
+
+    def sauvegarder_cache_chapitres_local(self, chemin_video, bloc_chapitres):
+        """Saves validated/edited chapters into `<video>.chapters.txt` (restricted to BASE_DIR)."""
+        chemin_abs = self.verifier_chemin_dans_base(chemin_video)
         if not os.path.isfile(chemin_abs):
             raise ValueError("Video file not found.")
         bloc_propre = (bloc_chapitres or "").strip()
@@ -1926,10 +1981,84 @@ def _creer_handler(ctx: WebUIContext):
 
     class WebUIHandler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
+        server_version = "VODOrchestrator"
+        sys_version = ""
+        timeout = 60  # idle or stalled connections do not hold a thread forever
 
         def log_message(self, fmt, *args):
             # Avoids polluting the orchestrator console with every HTTP poll
-            logger.debug(f"[HTTP] {self.address_string()} - {fmt % args}")
+            ligne = re.sub(r"([?&]token=)[^&\s\"]+", r"\1***", fmt % args)
+            logger.debug(f"[HTTP] {self.address_string()} - {ligne}")
+
+        def end_headers(self):
+            for cle, valeur in ENTETES_SECURITE.items():
+                self.send_header(cle, valeur)
+            super().end_headers()
+
+        def _vider_corps(self):
+            """
+            Discards the body of a request that will not be processed. Left unread, it would be parsed as the
+            next request; and Windows resets a connection closed with unread data, losing the response.
+            """
+            brut = self.headers.get("Content-Length")
+            if not brut and not self.headers.get("Transfer-Encoding"):
+                return
+            self.close_connection = True
+            try:
+                longueur = int(brut or 0)
+                if 0 < longueur <= MAX_JSON_BODY:
+                    self.connection.settimeout(5)
+                    self.rfile.read(longueur)
+            except (OSError, ValueError):
+                pass
+
+        def _refuser(self, status, message, entetes=None):
+            self._emettre_cookie_session = False
+            self._vider_corps()
+            body = json.dumps({"error": message}).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            for cle, valeur in (entetes or {}).items():
+                self.send_header(cle, valeur)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return False
+
+        def _origine_autorisee(self):
+            """Blocks requests sent by another website through the user's browser (CSRF, DNS rebinding)."""
+            hote = self.headers.get("Host", "").strip().lower()
+            if not ctx.auth_token and hote:
+                # Without a token, only a page opened through a loopback address may talk to this server
+                try:
+                    if not est_hote_loopback(urlparse(f"//{hote}").hostname):
+                        return False
+                except ValueError:
+                    return False
+            if self.command == "GET":
+                return True
+            if self.headers.get("Sec-Fetch-Site", "").strip().lower() == "cross-site":
+                return False
+            origine = self.headers.get("Origin")
+            return origine is None or urlparse(origine.strip().lower()).netloc == hote != ""
+
+        def _jeton_fourni(self):
+            """Returns `(token_bytes, from_url)`; token is None if the request carries none."""
+            hdr_tok = self.headers.get("X-Auth-Token", "").strip()
+            if hdr_tok:
+                return hdr_tok.encode("latin-1", "replace"), False
+            auth = self.headers.get("Authorization", "").strip()
+            if auth.lower().startswith("bearer "):
+                return auth[7:].strip().encode("latin-1", "replace"), False
+            if auth.lower().startswith("basic "):
+                try:
+                    return base64.b64decode(auth[6:].strip()).partition(b":")[2], False
+                except ValueError:
+                    return b"", False
+            # ?token= support for EventSource (SSE) which cannot send custom headers
+            tok = parse_qs(urlparse(self.path).query).get("token")
+            return (tok[0].encode("utf-8", "replace"), True) if tok else (None, False)
 
         def _a_cookie_session_valide(self):
             if not session_sig:
@@ -1954,59 +2083,38 @@ def _creer_handler(ctx: WebUIContext):
 
         def _verifier_auth(self):
             self._emettre_cookie_session = False
+            self._jeton_dans_url = False
+            if not self._origine_autorisee():
+                return self._refuser(HTTPStatus.FORBIDDEN, "Request refused: unexpected Host or Origin.")
             if ctx.auth_verrouillee:
-                # Close the connection, but read a normal-sized body first: Windows resets a connection
-                # closed with unread data, and the client would never see this 503.
-                self.close_connection = True
-                try:
-                    longueur = int(self.headers.get("Content-Length") or 0)
-                    if 0 < longueur <= MAX_JSON_BODY:
-                        self.connection.settimeout(5)
-                        self.rfile.read(longueur)
-                except (OSError, ValueError):
-                    pass
-                self._envoyer_json(
-                    {"error": "Web UI locked: secrets.json is unreadable. Fix the file, then restart."},
-                    status=HTTPStatus.SERVICE_UNAVAILABLE,
+                return self._refuser(
+                    HTTPStatus.SERVICE_UNAVAILABLE,
+                    "Web UI locked: secrets.json is unreadable. Fix the file, then restart.",
                 )
-                return False
             if not ctx.auth_token:
                 return True
-            # 1. Signed session cookie (ensures EventSource SSE works on Android/iOS)
+            # Signed session cookie (ensures EventSource SSE works on Android/iOS)
             if self._a_cookie_session_valide():
                 return True
-            hdr_tok = self.headers.get("X-Auth-Token", "").strip()
-            if hdr_tok and hmac.compare_digest(hdr_tok, ctx.auth_token):
-                self._emettre_cookie_session = True
-                return True
-            auth = self.headers.get("Authorization", "").strip()
-            if auth.lower().startswith("bearer "):
-                if hmac.compare_digest(auth[7:].strip(), ctx.auth_token):
+            ip = self.client_address[0]
+            jeton, self._jeton_dans_url = self._jeton_fourni()
+            if jeton is not None:
+                if ctx.auth_bloquee(ip):
+                    return self._refuser(
+                        HTTPStatus.TOO_MANY_REQUESTS,
+                        "Too many wrong access tokens. Try again in a few minutes.",
+                        {"Retry-After": str(AUTH_ECHECS_FENETRE_SEC)},
+                    )
+                if hmac.compare_digest(jeton, ctx.auth_token.encode("utf-8")):
+                    ctx.oublier_echecs_auth(ip)
                     self._emettre_cookie_session = True
                     return True
-            elif auth.lower().startswith("basic "):
-                try:
-                    decoded = base64.b64decode(auth[6:].strip()).decode("utf-8", errors="replace")
-                    _, _, pwd = decoded.partition(":")
-                    if hmac.compare_digest(pwd, ctx.auth_token):
-                        self._emettre_cookie_session = True
-                        return True
-                except Exception:
-                    pass
-            # ?token= support for EventSource (SSE) which cannot send custom headers
-            qs = parse_qs(urlparse(self.path).query)
-            if "token" in qs and qs["token"] and hmac.compare_digest(qs["token"][0], ctx.auth_token):
-                self._emettre_cookie_session = True
-                return True
-
-            self.send_response(HTTPStatus.UNAUTHORIZED)
-            self.send_header("WWW-Authenticate", 'Basic realm="VOD Orchestrator"')
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            body = json.dumps({"error": "Authentication required"}).encode("utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-            return False
+                ctx.noter_echec_auth(ip)
+            return self._refuser(
+                HTTPStatus.UNAUTHORIZED,
+                "Authentication required",
+                {"WWW-Authenticate": 'Basic realm="VOD Orchestrator"'},
+            )
 
         def _envoyer_json(self, data, status=HTTPStatus.OK):
             body = json.dumps(data, ensure_ascii=False).encode("utf-8")
@@ -2034,13 +2142,21 @@ def _creer_handler(ctx: WebUIContext):
             self.wfile.write(data)
 
         def _lire_json_body(self, max_bytes=MAX_JSON_BODY):
-            longueur = int(self.headers.get("Content-Length") or 0)
-            if longueur <= 0:
+            try:
+                longueur = int(self.headers.get("Content-Length") or 0)
+                if self.headers.get("Transfer-Encoding") or longueur < 0:
+                    raise ValueError("A valid Content-Length is required.")
+                if longueur > max_bytes:
+                    raise ValueError(f"Request body too large (> {max_bytes} bytes).")
+            except ValueError:
+                self._vider_corps()
+                raise
+            if longueur == 0:
                 return {}
-            if longueur > max_bytes:
-                raise ValueError(f"Request body too large (> {max_bytes} bytes).")
-            brut = self.rfile.read(longueur)
-            return json.loads(brut.decode("utf-8"))
+            corps = json.loads(self.rfile.read(longueur).decode("utf-8"))
+            if not isinstance(corps, dict):
+                raise ValueError("JSON object expected.")
+            return corps
 
         def _stream_sse_logs(self, since_id=0):
             self.send_response(HTTPStatus.OK)
@@ -2162,9 +2278,19 @@ def _creer_handler(ctx: WebUIContext):
                 return
             if not self._verifier_auth():
                 return
+            self._vider_corps()
             qs = parse_qs(parsed.query)
 
             if path in ("/", "/index.html"):
+                if self._jeton_dans_url:
+                    # The session cookie takes over: keep the token out of the address bar and history
+                    self.send_response(HTTPStatus.SEE_OTHER)
+                    self.send_header("Location", "/")
+                    self.send_header("Cache-Control", "no-store")
+                    self._ajouter_entete_session_si_besoin()
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
                 self._envoyer_fichier(os.path.join(DIR_WEB_ASSETS, "index.html"), "text/html; charset=utf-8")
                 return
 
@@ -2363,6 +2489,10 @@ def _creer_handler(ctx: WebUIContext):
                 self._envoyer_json({"error": f"Invalid JSON request: {e}"}, status=HTTPStatus.BAD_REQUEST)
                 return
 
+            if path.startswith("/api/actions/backup") and body.get("include_secrets"):
+                self._envoyer_json({"error": MSG_SECRETS_REFUSES}, status=HTTPStatus.BAD_REQUEST)
+                return
+
             # --- Real-time control actions ---
             if path == "/api/actions/pause-uploads":
                 if ctx.orch is None:
@@ -2421,7 +2551,6 @@ def _creer_handler(ctx: WebUIContext):
                     res = backup_critique.restaurer_backup_critique(
                         chemin_archive=chemin_bkp,
                         chemins=ctx.construire_chemins_backup(),
-                        inclure_secrets=bool(body.get("include_secrets", False)),
                         creer_backup_avant=True,
                         output_dir_securite=out_dir,
                     )
@@ -2536,11 +2665,9 @@ def _creer_handler(ctx: WebUIContext):
                     cfg = ctx.lire_config()
                     out_dir = str(cfg.get("backup_dir") or "").strip() or os.path.join(ctx.dir_state, "backups_critiques")
                     keep = int(cfg.get("backup_keep", 14))
-                    inclure_secrets = bool(body.get("include_secrets", False))
                     res = backup_critique.creer_backup_critique(
                         output_dir=out_dir,
                         chemins=ctx.construire_chemins_backup(),
-                        inclure_secrets=inclure_secrets,
                         keep=keep,
                     )
                     ctx.discord_notifier.notifier_backup_cree(res["archive"], res["taille_ko"], res["nb_fichiers"])
@@ -2574,11 +2701,9 @@ def _creer_handler(ctx: WebUIContext):
                     tmp_path = os.path.join(ctx.dir_state, f".import_backup_{os.getpid()}_{time.time_ns()}.tar.gz")
                     with open(tmp_path, "wb") as tf:
                         tf.write(raw_bytes)
-                    inclure_secrets = bool(body.get("include_secrets", False))
                     res = backup_critique.restaurer_backup_critique(
                         chemin_archive=tmp_path,
                         chemins=ctx.construire_chemins_backup(),
-                        inclure_secrets=inclure_secrets,
                         creer_backup_avant=True,
                         output_dir_securite=out_dir,
                     )
@@ -2749,7 +2874,7 @@ def _creer_handler(ctx: WebUIContext):
             if path == "/api/ocr/preview-local":
                 try:
                     job_id = ctx.ocr_jobs.lancer_preview_local(
-                        chemin_video=body.get("chemin_video", ""),
+                        chemin_video=ctx.verifier_chemin_dans_base(body.get("chemin_video", "")),
                         profil=body.get("profil", "auto"),
                         lang=body.get("lang", "auto"),
                         format_affichage=body.get("format", "auto"),
@@ -2945,6 +3070,8 @@ def _creer_handler(ctx: WebUIContext):
                             i_val = int(val)
                             if cle == "yt_dlp_pause_every_n" and i_val < 0:
                                 raise ValueError("Must be >= 0")
+                            if cle == "web_ui_port" and not 1 <= i_val <= 65535:
+                                raise ValueError("Port out of range")
                             cfg[cle] = i_val
                         elif type_cible is float:
                             if isinstance(val, bool):
@@ -2972,6 +3099,10 @@ def _creer_handler(ctx: WebUIContext):
                                 s_val = str(val).strip()
                                 if cle == "yt_dlp_cookies_browser" and s_val:
                                     s_val = valider_spec_cookies_browser(s_val)
+                                elif cle == "yt_dlp_cookies_file" and s_val:
+                                    # yt-dlp and the cookie import both write to this path
+                                    if not s_val.lower().endswith(".txt") or any(ord(c) < 32 for c in s_val):
+                                        raise ValueError("Cookies file must be a .txt file")
                                 elif cle == "web_ui_host":
                                     if not s_val or any(c.isspace() for c in s_val):
                                         raise ValueError("Invalid listen address")
@@ -3063,6 +3194,7 @@ def _creer_handler(ctx: WebUIContext):
         def do_DELETE(self):
             if not self._verifier_auth():
                 return
+            self._vider_corps()
             parsed = urlparse(self.path)
             path = parsed.path
 

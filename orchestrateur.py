@@ -33,6 +33,7 @@ from vod_common import (
     resoudre_chemins_runtime,
     sanitiser_segment_chemin,
     valider_identifiant_numerique,
+    valider_url_http,
     verifier_permissions_secrets,
 )
 from process_runner import (
@@ -3607,7 +3608,7 @@ def _telecharger_et_enfiler_vod_rattrapage(cle_unique, streamer, vod, hist_set=N
                 )
 
         if fichier_dl and os.path.getsize(fichier_dl) > 1024:
-            pref = str(vod.get("prefixe_date") or obtenir_heure_prefixe(ptf))
+            pref = sanitiser_segment_chemin(vod.get("prefixe_date") or obtenir_heure_prefixe(ptf))
             nom_final = f"{pref}_{ptf}_{sanitiser_segment_chemin(streamer['nom'])}.mp4"
             dest_queue = os.path.join(DIR_QUEUE, nom_final)
             dest_reelle = deplacer_vers_queue_atomique(fichier_dl, dest_queue)
@@ -3871,9 +3872,16 @@ def lancer_rattrapage_cible(demandes):
             deja_en_file.add((_rattrapage_cible_actif["cle_unique"], str(_rattrapage_cible_actif["vod_id"])))
 
         for d in demandes:
+            if not isinstance(d, dict):
+                ignorees += 1
+                continue
             cle = str(d.get("cle_unique") or "").strip()
             vid = str(d.get("id") or d.get("vod_id") or "").strip()
             if not cle or cle not in streamers_map or not vid:
+                ignorees += 1
+                continue
+            if d.get("url") and not valider_url_http(d["url"]):
+                logger.warning(f"[Targeted catch-up] VOD {vid} refused: invalid URL.")
                 ignorees += 1
                 continue
             vod = {

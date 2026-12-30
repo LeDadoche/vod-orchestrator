@@ -52,12 +52,31 @@ def _creer_chemins_tmp(tmp_path):
     }
 
 
+def _creer_ancienne_archive_avec_secrets(chemins, dossier):
+    """Archive telle que les anciennes versions pouvaient en produire (secrets non chiffrés)."""
+    dossier.mkdir(exist_ok=True)
+    nom = "orchestrateur_backup_20261201_000000.tar.gz"
+    manifest = {"schema": 1, "created_at": "2026-12-01T00:00:00", "inclut_secrets": True, "files": {}}
+    with tarfile.open(dossier / nom, "w:gz") as tar:
+        def ajouter(arc, data):
+            info = tarfile.TarInfo(name=arc)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+        for src, arc in backup_critique.collecter_fichiers_critiques(chemins=chemins, inclure_secrets=True):
+            with open(src, "rb") as f:
+                data = f.read()
+            ajouter(arc, data)
+            manifest["files"][arc] = {"size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+        ajouter("manifest.json", json.dumps(manifest).encode("utf-8"))
+    return {"archive": nom, "chemin": str(dossier / nom)}
+
+
 def test_restaurer_backup_critique_sha256_securite_et_anti_traversal(tmp_path):
     chemins = _creer_chemins_tmp(tmp_path)
     out_dir = tmp_path / "archives"
 
-    # 1. Crée une archive incluant les secrets
-    bkp = backup_critique.creer_backup_critique(str(out_dir), chemins=chemins, inclure_secrets=True, keep=10)
+    # 1. Ancienne archive incluant les secrets
+    bkp = _creer_ancienne_archive_avec_secrets(chemins, out_dir)
     liste = backup_critique.lister_backups_critiques(str(out_dir))
     assert len(liste) == 1
     assert liste[0]["archive"] == bkp["archive"]

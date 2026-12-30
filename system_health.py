@@ -391,9 +391,10 @@ class HealthcheckPinger:
             with self._lock:
                 self._dernier_ping = datetime.now().isoformat(timespec="seconds")
                 self._statut = "erreur"
-                self._erreur = str(e)
-            logger.debug(f"[Healthchecks] Ping failed: {e}")
-            return False, str(e)
+                # The exception text contains the ping URL, which is a secret
+                self._erreur = type(e).__name__
+            logger.debug(f"[Healthchecks] Ping failed: {type(e).__name__}")
+            return False, type(e).__name__
 
     def demarrer(self):
         if self._thread is not None and self._thread.is_alive():

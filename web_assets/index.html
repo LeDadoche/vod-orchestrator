@@ -1175,11 +1175,6 @@
           <button class="btn primary sm" onclick="lancerBackupCritique(true, this)" data-i18n="actions.create_save_backup">Create &amp; save</button>
           <button class="btn sm" onclick="document.getElementById('bkp-import-file').click()" data-i18n="actions.import_backup">Import (.tar.gz)</button>
           <input id="bkp-import-file" type="file" accept=".tar.gz,.tgz,application/gzip" style="display:none;" onchange="importerBackupCritique(this)">
-          <label class="check-row" style="min-height:30px; padding:0; font-size:12px;">
-            <input id="bkp-include-secrets" type="checkbox">
-            <span data-i18n="config.backup_include_secrets">Include secrets</span>
-            <button type="button" class="tip" tabindex="0" data-i18n-aria-label="common.help" aria-label="Help" data-i18n-tip="config.backup_include_secrets_tip" data-tip="Opt-in for creation and import: includes or restores secrets.json, client_secrets.json, OAuth tokens, and yt_cookies.txt.">?</button>
-          </label>
         </div>
         <div id="cfg-backup-import-res"></div>
         <div id="cfg-backups-list"></div>
@@ -1311,6 +1306,9 @@ const STATE = {
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
+// Argument of an inline handler: esc() alone is decoded back to a quote before the JavaScript is parsed
+function escJs(v) { return esc(JSON.stringify(String(v ?? ''))); }
+function safeUrl(u) { return /^https?:\/\//i.test(String(u ?? '')) ? esc(u) : '#'; }
 function setHtmlPreservingScroll(container, html) {
   if (!container) return;
   const saved = new Map();
@@ -1936,10 +1934,10 @@ function rendrePipeline(pipelineData, statusObj) {
         ? new Date(job.ended_at * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         : '';
       const ytLink = job.url_youtube
-        ? `<a href="${esc(job.url_youtube)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${esc(job.video_id || 'YouTube')} ↗</a>`
+        ? `<a href="${safeUrl(job.url_youtube)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${esc(job.video_id || 'YouTube')} ↗</a>`
         : '';
       return `<div class="pl-recent-item${isOpen ? ' open' : ''}" data-job-id="${esc(job.id)}">
-        <div class="pl-recent-row" role="button" tabindex="0" aria-expanded="${isOpen ? 'true' : 'false'}" aria-label="${esc(t('pipeline.toggle_details'))}" onclick="togglePipelineJob('${esc(job.id)}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();togglePipelineJob('${esc(job.id)}');}">
+        <div class="pl-recent-row" role="button" tabindex="0" aria-expanded="${isOpen ? 'true' : 'false'}" aria-label="${esc(t('pipeline.toggle_details'))}" onclick="togglePipelineJob(${escJs(job.id)})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();togglePipelineJob(${escJs(job.id)});}">
           <span class="pl-recent-left">
             ${PL_STEP_SVG.chev}
             <strong>${esc(streamerName)}</strong>
@@ -2142,8 +2140,8 @@ function rendreDashboard(s) {
             <td class="num" data-col="taille">${fmtSizeMb(m.taille_mo)}</td>
             <td class="num" data-col="debit">${calcDebit(m)}</td>
             <td style="white-space:nowrap;">
-              <button class="btn sm" onclick="voirLogRec('${esc(cle)}', this)">${esc(t('actions.view_log'))}</button>
-              <button class="btn danger sm" onclick="arreterRec('${esc(cle)}', this)">${esc(t('actions.stop'))}</button>
+              <button class="btn sm" onclick="voirLogRec(${escJs(cle)}, this)">${esc(t('actions.view_log'))}</button>
+              <button class="btn danger sm" onclick="arreterRec(${escJs(cle)}, this)">${esc(t('actions.stop'))}</button>
             </td>
           </tr>`;
         }).join('') + '</tbody></table></div>';
@@ -2238,7 +2236,7 @@ function rendreDashboard(s) {
             <td title="${esc(m.derniere_erreur || '')}">${esc(fn)} ${m.quota ? `<span class="badge warn">${esc(t('dashboard.badge_quota'))}</span>` : ''}</td>
             <td class="num" data-col="tentatives">${m.tentatives || 0}</td>
             <td class="num" data-col="prochain">${esc(nextStr)}</td>
-            <td><button class="btn sm primary" onclick="relancerFailed('${esc(fn)}', this)">${esc(t('actions.retry'))}</button></td>
+            <td><button class="btn sm primary" onclick="relancerFailed(${escJs(fn)}, this)">${esc(t('actions.retry'))}</button></td>
           </tr>`;
         }).join('') + '</tbody></table></div>';
       const newWrap = boxFailed.querySelector('.table-wrap');
@@ -2261,7 +2259,7 @@ function rendreDashboard(s) {
         recents.map(u => {
           const linkHtml = u.youtube_deleted
             ? `<span class="badge err">${esc(t('vods.upload_deleted_yt'))}</span>`
-            : (u.url_youtube ? `<a href="${esc(u.url_youtube)}" target="_blank" rel="noopener">${esc(u.video_id)} ↗</a>` : '—');
+            : (u.url_youtube ? `<a href="${safeUrl(u.url_youtube)}" target="_blank" rel="noopener">${esc(u.video_id)} ↗</a>` : '—');
           const lbl = u.titre || u.fichier || u.video_id || '—';
           return `<tr>
           <td class="num">${esc((u.date || '').replace('T', ' '))}</td>
@@ -2639,7 +2637,7 @@ async function chargerListeJobsOcr() {
           <td>${esc(j.kind)}</td>
           <td>${esc(cible)}</td>
           <td><span class="badge ${cls}">${esc(libelleStatutJob(j.status))}</span> ${esc(j.phase || '')}</td>
-          <td><button class="btn sm" onclick="ouvrirJobOcr('${esc(j.id)}')">${esc(t('common.open'))}</button></td>
+          <td><button class="btn sm" onclick="ouvrirJobOcr(${escJs(j.id)})">${esc(t('common.open'))}</button></td>
         </tr>`;
       }).join('') + '</tbody></table></div>';
   } catch (_) {}
@@ -2795,7 +2793,7 @@ async function chargerBackupsDescriptions(btnEl) {
     box.innerHTML = `<div class="table-wrap"><table><thead><tr><th>${esc(t('dashboard.col_date'))}</th><th>${esc(t('ocr.col_video'))}</th><th>${esc(t('ocr.col_size'))}</th><th>${esc(t('ocr.col_actions'))}</th></tr></thead><tbody>` +
       liste.slice(0, 50).map((b, idx) => `<tr>
         <td class="num">${esc((b.backup_date || '').replace('T', ' '))}</td>
-        <td><div>${esc(b.title || b.video_id)}</div><div class="kpi-sub"><a href="${esc(b.url_youtube)}" target="_blank" rel="noopener">${esc(b.video_id)} ↗</a> · <code>${esc(b.fichier)}</code></div></td>
+        <td><div>${esc(b.title || b.video_id)}</div><div class="kpi-sub"><a href="${safeUrl(b.url_youtube)}" target="_blank" rel="noopener">${esc(b.video_id)} ↗</a> · <code>${esc(b.fichier)}</code></div></td>
         <td class="num">${esc(t('common.chars', { count: `${b.original_len} → ${b.new_len}` }))}</td>
         <td style="white-space:nowrap;">
           <button class="btn sm" onclick="apercevoirBackupDescription(${idx})">${esc(t('common.preview'))}</button>
@@ -2917,8 +2915,8 @@ async function chargerListeBackups() {
         <td class="num">${esc((b.date || '').replace('T', ' '))}</td>
         <td class="num">${b.taille_ko} ${esc(t('common.unit_kb'))}</td>
         <td style="white-space:nowrap;">
-          <button class="btn sm" onclick="enregistrerBackupExistant('${esc(b.archive)}', this)">${esc(t('common.save'))}</button>
-          <button class="btn warn sm" onclick="restaurerBackupLocal('${esc(b.archive)}', this)">${esc(t('common.restore'))}</button>
+          <button class="btn sm" onclick="enregistrerBackupExistant(${escJs(b.archive)}, this)">${esc(t('common.save'))}</button>
+          <button class="btn warn sm" onclick="restaurerBackupLocal(${escJs(b.archive)}, this)">${esc(t('common.restore'))}</button>
         </td>
       </tr>`).join('') + '</tbody></table></div></details>';
   } catch (_) {}
@@ -2934,7 +2932,6 @@ async function enregistrerBackupExistant(nomArchive, btnEl) {
 }
 
 async function restaurerBackupLocal(nomArchive, btnEl) {
-  const inclureSecrets = Boolean(document.getElementById('bkp-include-secrets')?.checked);
   if (!confirm(t('confirm.restore_local_backup', { archive: nomArchive }))) return;
   const resBox = document.getElementById('cfg-backup-import-res');
   return withButtonFeedback(btnEl, async () => {
@@ -2942,17 +2939,15 @@ async function restaurerBackupLocal(nomArchive, btnEl) {
       toast(t('toasts.backup_restoring'), 'info');
       const r = await api('/api/actions/backup/import-local', {
         method: 'POST',
-        body: JSON.stringify({ archive: nomArchive, include_secrets: inclureSecrets }),
+        body: JSON.stringify({ archive: nomArchive }),
       });
       const nb = (r.fichiers_restaures || []).length;
-      const nbSec = (r.secrets_restaures || []).length;
       toast(t('toasts.backup_restored', {
         files: nb,
-        secrets: nbSec ? t('config.backup_secrets_comma', { count: nbSec }) : '',
       }));
       if (resBox) {
         resBox.innerHTML = `<div class="kpi-sub" style="margin:8px 0; padding:8px 12px; background:var(--bg); border:1px solid rgba(46,204,113,.35); border-radius:8px;">
-        <strong>${esc(t('config.backup_restore_ok'))}</strong> · ${esc(t('config.backup_summary_files', { count: nb }))}${nbSec ? esc(t('config.backup_secrets_dot', { count: nbSec })) : ''}${r.backup_securite ? ` · ${esc(t('config.backup_safety_ref'))} <code>${esc(r.backup_securite)}</code>` : ''}
+        <strong>${esc(t('config.backup_restore_ok'))}</strong> · ${esc(t('config.backup_summary_files', { count: nb }))}${r.backup_securite ? ` · ${esc(t('config.backup_safety_ref'))} <code>${esc(r.backup_securite)}</code>` : ''}
       </div>`;
       }
       await Promise.all([chargerConfig(), chargerStreamers(), rafraichirStatut()]);
@@ -2964,10 +2959,9 @@ async function restaurerBackupLocal(nomArchive, btnEl) {
 }
 
 async function lancerBackupCritique(telechargerLocal=true, btnEl) {
-  const inclureSecrets = Boolean(document.getElementById('bkp-include-secrets')?.checked);
   return withButtonFeedback(btnEl, async () => {
     toast(t('toasts.backup_creating'), 'info');
-    const r = await api('/api/actions/backup', { method: 'POST', body: JSON.stringify({ include_secrets: inclureSecrets }) });
+    const r = await api('/api/actions/backup', { method: 'POST', body: '{}' });
     const b = r.backup || {};
     chargerListeBackups();
     rafraichirStatut();
@@ -3007,9 +3001,7 @@ function importerBackupCritique(inputEl) {
   const file = inputEl?.files?.[0];
   if (!file) return;
   inputEl.value = '';
-  const inclureSecrets = Boolean(document.getElementById('bkp-include-secrets')?.checked);
-  const secretsNote = inclureSecrets ? t('confirm.import_backup_secrets_on') : t('confirm.import_backup_secrets_off');
-  if (!confirm(t('confirm.import_backup', { filename: file.name, secretsNote }))) return;
+  if (!confirm(t('confirm.import_backup', { filename: file.name }))) return;
 
   const reader = new FileReader();
   reader.onload = async () => {
@@ -3021,18 +3013,15 @@ function importerBackupCritique(inputEl) {
         body: JSON.stringify({
           filename: file.name,
           archive_b64: reader.result,
-          include_secrets: inclureSecrets,
         }),
       });
       const nb = (r.fichiers_restaures || []).length;
-      const nbSec = (r.secrets_restaures || []).length;
       toast(t('toasts.backup_imported', {
         files: nb,
-        secrets: nbSec ? t('config.backup_secrets_comma', { count: nbSec }) : '',
       }));
       if (resBox) {
         resBox.innerHTML = `<div class="kpi-sub" style="margin:8px 0; padding:8px 12px; background:var(--bg); border:1px solid rgba(46,204,113,.35); border-radius:8px;">
-          <strong>${esc(t('config.backup_import_ok'))}</strong> · ${esc(t('config.backup_summary_files', { count: nb }))}${nbSec ? esc(t('config.backup_secrets_dot', { count: nbSec })) : ''}${r.backup_securite ? ` · ${esc(t('config.backup_safety_ref'))} <code>${esc(r.backup_securite)}</code>` : ''}
+          <strong>${esc(t('config.backup_import_ok'))}</strong> · ${esc(t('config.backup_summary_files', { count: nb }))}${r.backup_securite ? ` · ${esc(t('config.backup_safety_ref'))} <code>${esc(r.backup_securite)}</code>` : ''}
         </div>`;
       }
       await Promise.all([chargerConfig(), chargerStreamers(), rafraichirStatut()]);
@@ -3061,7 +3050,7 @@ function rendreMapsSansKo(liste) {
     <div class="ko-row">
       <div><strong>${esc(m.en)}</strong> <span class="badge">${esc(m.mode)}</span></div>
       <input type="text" id="ko-inp-${esc(m.id)}" placeholder="${esc(t('ocr.missing_ko_placeholder'))}">
-      <div><button class="btn sm primary" onclick="sauverMapKo('${esc(m.id)}', this)">${esc(t('actions.save_ko'))}</button></div>
+      <div><button class="btn sm primary" onclick="sauverMapKo(${escJs(m.id)}, this)">${esc(t('actions.save_ko'))}</button></div>
     </div>`).join('');
 }
 
@@ -3205,8 +3194,8 @@ function rendreStreamers() {
         ${(s.playlist_ids || []).length ? `<span class="badge">${esc(t('streamers.badge_playlists', { count: s.playlist_ids.length }))}</span>` : ''}
       </div>
       <div style="display:flex; gap:8px; margin-top:auto; padding-top:6px;">
-        <button class="btn sm" onclick="ouvrirModalStreamer('${esc(cle)}')">${esc(t('common.edit'))}</button>
-        <button class="btn danger sm" onclick="supprimerStreamer('${esc(cle)}', this)">${esc(t('common.delete'))}</button>
+        <button class="btn sm" onclick="ouvrirModalStreamer(${escJs(cle)})">${esc(t('common.edit'))}</button>
+        <button class="btn danger sm" onclick="supprimerStreamer(${escJs(cle)}, this)">${esc(t('common.delete'))}</button>
       </div>
     </div>`;
   }).join('');
@@ -3481,7 +3470,7 @@ function rendreCelluleUploade(v) {
   }
   if (v.url_youtube) {
     const chap = v.chapitres_nb > 0 ? `<div class="kpi-sub">${esc(t('vods.chapters_short', { count: v.chapitres_nb }))}</div>` : '';
-    return `<div><span class="badge public">${esc(t('vods.upload_done'))}</span> <a href="${esc(v.url_youtube)}" target="_blank" rel="noopener">${esc(v.video_id || 'YouTube')} ↗</a></div>${chap}`;
+    return `<div><span class="badge public">${esc(t('vods.upload_done'))}</span> <a href="${safeUrl(v.url_youtube)}" target="_blank" rel="noopener">${esc(v.video_id || 'YouTube')} ↗</a></div>${chap}`;
   }
   if (v.statut_upload === 'en_file') return `<span class="badge info">${esc(t('vods.upload_queued'))}</span>`;
   if (v.statut_upload === 'en_echec') return `<span class="badge err">${esc(t('vods.upload_failed'))}</span>`;
@@ -3514,7 +3503,7 @@ function rendreTableCatchup() {
       ? `<span class="badge public">${esc(t('vods.status_available'))}</span>`
       : (v.statut === 'ignoree' ? `<span class="badge warn">${esc(t('vods.status_skipped'))}</span>` : `<span class="badge unlisted">${esc(t('vods.status_archived'))}</span>`);
     const catBadge = v.category ? ` <span class="badge info">${esc(v.category)}</span>` : '';
-    const lien = v.url ? `<a href="${esc(v.url)}" target="_blank" rel="noopener">${esc(t('common.original_page'))}</a>` : '—';
+    const lien = v.url ? `<a href="${safeUrl(v.url)}" target="_blank" rel="noopener">${esc(t('common.original_page'))}</a>` : '—';
     const bidInfo = (v.broadcast_id && !String(v.id).includes(v.broadcast_id)) ? ` · bid <code>${esc(v.broadcast_id)}</code>` : '';
     const btnSkip = v.statut === 'ignoree'
       ? `<button class="btn sm" onclick="basculerSkipVodIndex(${idxGlobal}, false, this)">${esc(t('actions.cancel_skip'))}</button>`
@@ -3591,7 +3580,7 @@ function rendreCatalogVods() {
     const idsStr = (e.vod_ids || []).length
       ? e.vod_ids.map(x => `<code>${esc(x)}</code>`).join(' ')
       : `<code>${esc(e.fichier || '—')}</code>`;
-    const lienOrig = e.url_originale ? ` · <a href="${esc(e.url_originale)}" target="_blank" rel="noopener">${esc(t('common.original_page'))}</a>` : '';
+    const lienOrig = e.url_originale ? ` · <a href="${safeUrl(e.url_originale)}" target="_blank" rel="noopener">${esc(t('common.original_page'))}</a>` : '';
     const titreAffiche = e.titre_original || e.titre_youtube || e.fichier || '—';
     const tailleTxt = e.taille_mo > 0 ? fmtSizeMb(e.taille_mo) : '';
     return `<tr>
@@ -3684,9 +3673,9 @@ async function chargerVodsIgnorees() {
       items.map(m => `<tr>
         <td><code>${esc(m.vod_id)}</code></td>
         <td>${esc(m.cle_unique || '—')}</td>
-        <td>${esc(m.titre || '—')} ${m.url ? `· <a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(t('common.open_vod'))}</a>` : ''}</td>
+        <td>${esc(m.titre || '—')} ${m.url ? `· <a href="${safeUrl(m.url)}" target="_blank" rel="noopener">${esc(t('common.open_vod'))}</a>` : ''}</td>
         <td class="num">${esc((m.date_skip || '').replace('T', ' '))}</td>
-        <td><button class="btn sm" onclick="annulerSkipDirect('${esc(m.vod_id)}', this)">${esc(t('actions.cancel_skip'))}</button></td>
+        <td><button class="btn sm" onclick="annulerSkipDirect(${escJs(m.vod_id)}, this)">${esc(t('actions.cancel_skip'))}</button></td>
       </tr>`).join('') + '</tbody></table></div>';
   } catch (_) {}
 }
@@ -3726,7 +3715,7 @@ async function chargerHistoriqueVods(btnEl) {
         <td class="num kpi-sub">${it.position}</td>
         <td><code>${esc(it.vod_id)}</code></td>
         <td>${badgeSrc(it.source)}</td>
-        <td><button class="btn danger sm" onclick="retirerHistoriqueVod('${esc(it.vod_id)}', this)">${esc(t('common.remove'))}</button></td>
+        <td><button class="btn danger sm" onclick="retirerHistoriqueVod(${escJs(it.vod_id)}, this)">${esc(t('common.remove'))}</button></td>
       </tr>`).join('') + '</tbody></table></div>';
   }, { mode: 'refresh', errorToast: Boolean(btnEl) });
 }
@@ -3959,7 +3948,7 @@ function rendreEditeurDiscord(data) {
       const evLbl = libelleEvenementDiscord(ev);
       const chips = (ev.vars || []).length
         ? `<div class="var-chips"><span class="kpi-sub">${esc(t('discord.variables_label'))}</span>` +
-          ev.vars.map(v => `<button type="button" class="var-chip" onclick="insererVarDiscord('${esc(eid)}','{${esc(v)}}')">{${esc(v)}}</button>`).join('') +
+          ev.vars.map(v => `<button type="button" class="var-chip" onclick="insererVarDiscord(${escJs(eid)},${escJs('{' + v + '}')})">{${esc(v)}}</button>`).join('') +
           `</div>`
         : '<div></div>';
       return `<div class="disc-ev" data-ev-card="${esc(eid)}">
@@ -3980,7 +3969,7 @@ function rendreEditeurDiscord(data) {
               <input type="checkbox" id="disc-ev-mn-${esc(eid)}" ${ev.mention ? 'checked' : ''}>
               <span>${esc(t('discord.mention_short'))}</span>
             </label>
-            <button type="button" class="btn sm" onclick="testerEvenementDiscord('${esc(eid)}', this)">${esc(t('common.test'))}</button>
+            <button type="button" class="btn sm" onclick="testerEvenementDiscord(${escJs(eid)}, this)">${esc(t('common.test'))}</button>
           </div>
         </div>
         <details class="disc-ev-tpl">
@@ -3994,7 +3983,7 @@ function rendreEditeurDiscord(data) {
             </label>
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
               ${chips}
-              <button type="button" class="btn sm" onclick="reinitEvenementDiscord('${esc(eid)}')">${esc(t('common.reset'))}</button>
+              <button type="button" class="btn sm" onclick="reinitEvenementDiscord(${escJs(eid)})">${esc(t('common.reset'))}</button>
             </div>
           </div>
         </details>
@@ -4885,12 +4874,12 @@ function rendreMajOutils(outils) {
         <div style="display:flex; gap:6px; flex-wrap:wrap;">${badgeMaj} ${badgeRisque}</div>
       </div>
       ${errHtml}
-      <div class="kpi-sub">${relInfo}<a href="${esc(tool.release_url)}" target="_blank" rel="noopener">${esc(t('common.github_link'))}</a></div>
+      <div class="kpi-sub">${relInfo}<a href="${safeUrl(tool.release_url)}" target="_blank" rel="noopener">${esc(t('common.github_link'))}</a></div>
       ${alertesHtml}
       ${pertHtml}
       ${tool.notes_extrait ? `<details><summary class="kpi-sub" style="cursor:pointer;">${esc(t('health.tools_raw_notes'))}</summary><div class="tool-notes">${esc(tool.notes_extrait)}</div></details>` : ''}
       <div style="margin-top:auto; padding-top:4px; display:flex; align-items:center; gap:4px;">
-        <button class="btn ${tool.maj_disponible ? 'primary' : ''} sm" onclick="lancerMajOutil('${esc(tool.outil)}', this)">${esc(btnTxt)}</button>
+        <button class="btn ${tool.maj_disponible ? 'primary' : ''} sm" onclick="lancerMajOutil(${escJs(tool.outil)}, this)">${esc(btnTxt)}</button>
         ${tipHtml(t('health.tools_update_tip'))}
       </div>
     </div>`;

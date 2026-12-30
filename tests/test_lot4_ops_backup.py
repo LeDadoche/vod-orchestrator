@@ -61,7 +61,7 @@ def _creer_arbo_runtime_fictive(tmp_path):
     }
 
 
-def test_backup_critique_sans_et_avec_secrets_et_verification_sha256(tmp_path):
+def test_backup_critique_sans_secrets_et_verification_sha256(tmp_path):
     chemins = _creer_arbo_runtime_fictive(tmp_path)
     out_dir = tmp_path / "out_backups"
 
@@ -74,15 +74,21 @@ def test_backup_critique_sans_et_avec_secrets_et_verification_sha256(tmp_path):
     assert not any(f.startswith("secrets/") for f in dry["fichiers"])
     assert not any(f.endswith(".mp4") for f in dry["fichiers"])
 
-    # 2. Backup réel avec secrets + vérification SHA-256
-    res = backup_critique.creer_backup_critique(str(out_dir), chemins=chemins, inclure_secrets=True, keep=5)
+    # 2. Secrets refusés (archive non chiffrée), puis backup réel + vérification SHA-256
+    with pytest.raises(ValueError, match="sauvegarde_secrets"):
+        backup_critique.creer_backup_critique(str(out_dir), chemins=chemins, inclure_secrets=True)
+    assert not out_dir.exists()
+    res = backup_critique.creer_backup_critique(str(out_dir), chemins=chemins, keep=5)
     assert os.path.isfile(res["chemin"])
-    assert res["inclut_secrets"] is True
-    assert res["nb_fichiers"] == 12
+    assert res["inclut_secrets"] is False
+    nb = len(backup_critique.collecter_fichiers_critiques(chemins=chemins))
+    assert res["nb_fichiers"] == nb > 0
+    with tarfile.open(res["chemin"], "r:gz") as tar:
+        assert not any(n.startswith("secrets/") for n in tar.getnames())
 
     ok, rapport = backup_critique.verifier_archive_backup(res["chemin"])
     assert ok is True
-    assert rapport["fichiers_verifies"] == 12
+    assert rapport["fichiers_verifies"] == nb
     assert rapport["erreurs"] == []
 
     # last_backup.json bien créé dans dir_state

@@ -7,15 +7,15 @@ Strict separation:
   - config/  : config.json, streamers.json, ow2_maps.json
   - state/   : historique_vods.json, vods_ignorees.json, vod_catalog.json, state.json,
                quota_usage.json, backups_descriptions/
-  - secrets/ : ONLY with --include-secrets (secrets.json, client_secrets.json,
-               request.token, yt_chapters_token.json, yt_cookies.txt) -> POSIX 0600 archive
+- NEVER BACKED UP HERE: secrets, because these archives are not encrypted (use sauvegarde_secrets.py):
+  - secrets.json, client_secrets.json, request.token, yt_chapters_token.json, yt_cookies.txt
 - NEVER BACKED UP (ephemeral / large media data):
   - media (.mp4, .ts, .mkv), upload_queue/, final_vods/, temp_records/, temp_downloads/,
     debug_crops/, logs/, .venv/, .snapshots/
 
 Usage:
   python backup_critique.py --output-dir ./backups_critiques --keep 14
-  python backup_critique.py --output-dir /var/backups/orchestrateur-vod --include-secrets --keep 14
+  python backup_critique.py --output-dir /var/backups/orchestrateur-vod --keep 14
   python backup_critique.py --verify ./backups_critiques/orchestrateur_backup_20261222_043000.tar.gz
 """
 
@@ -93,7 +93,7 @@ def collecter_fichiers_critiques(chemins=None, inclure_secrets=False):
                 rel = os.path.relpath(p_abs, dir_bkp_desc).replace("\\", "/")
                 _ajouter(p_abs, f"state/backups_descriptions/{rel}")
 
-    # 3. Secrets & OAuth tokens (explicit opt-in only)
+    # 3. Secrets & OAuth tokens (only listed for sauvegarde_secrets.py, which encrypts them)
     if inclure_secrets:
         _ajouter(ch["fichier_secrets"], "secrets/secrets.json")
         _ajouter(ch["fichier_client_secrets"], "secrets/client_secrets.json")
@@ -136,14 +136,17 @@ def creer_backup_critique(
     """
     Atomically creates a `.tar.gz` archive with `manifest.json` (SHA-256),
     applies rotation (`keep` latest archives), and updates `last_backup.json`.
+    The archive is not encrypted: `inclure_secrets=True` is refused.
     """
+    if inclure_secrets:
+        raise ValueError("Unencrypted archives never contain secrets: use sauvegarde_secrets.py.")
     ch = chemins or resoudre_chemins_runtime(DIR_SCRIPT)
-    entrees = collecter_fichiers_critiques(chemins=ch, inclure_secrets=inclure_secrets)
+    entrees = collecter_fichiers_critiques(chemins=ch)
 
     if dry_run:
         return {
             "dry_run": True,
-            "inclut_secrets": bool(inclure_secrets),
+            "inclut_secrets": False,
             "nb_fichiers": len(entrees),
             "fichiers": [arc for _, arc in entrees],
             "output_dir": os.path.abspath(output_dir),
@@ -167,7 +170,7 @@ def creer_backup_critique(
         "schema": 1,
         "created_at": datetime.now().isoformat(timespec="seconds"),
         "platform": platform.system(),
-        "inclut_secrets": bool(inclure_secrets),
+        "inclut_secrets": False,
         "files": {},
     }
 
@@ -195,7 +198,7 @@ def creer_backup_critique(
 
         if os.name != "nt":
             try:
-                os.chmod(chemin_tmp, 0o600 if inclure_secrets else 0o640)
+                os.chmod(chemin_tmp, 0o600)
             except OSError:
                 pass
 
@@ -236,7 +239,7 @@ def creer_backup_critique(
         "output_dir": out_abs,
         "taille_ko": taille_ko,
         "nb_fichiers": len(entrees),
-        "inclut_secrets": bool(inclure_secrets),
+        "inclut_secrets": False,
         "archives_purgees": supprimees,
     }
 
@@ -248,8 +251,7 @@ def creer_backup_critique(
             logger.warning(f"[Backup] Failed to write last_backup.json: {e}")
 
     logger.info(
-        f"[Backup] Archive created: {nom_archive} ({taille_ko} KB, {len(entrees)} file(s), "
-        f"secrets={'YES' if inclure_secrets else 'NO'})"
+        f"[Backup] Archive created: {nom_archive} ({taille_ko} KB, {len(entrees)} file(s))"
     )
     return resultat
 
@@ -465,7 +467,6 @@ def restaurer_backup_critique(
             res_sec = creer_backup_critique(
                 output_dir=dir_sec,
                 chemins=ch,
-                inclure_secrets=False,
                 keep=0,
                 enregistrer_statut=False,
             )
@@ -518,11 +519,6 @@ def main():
         help="Target directory for .tar.gz archives (default: backup_dir from config.json, else ./backups_critiques)",
     )
     parser.add_argument(
-        "--include-secrets",
-        action="store_true",
-        help="Include secrets and OAuth tokens (archive set to 0600 on Linux)",
-    )
-    parser.add_argument(
         "--keep",
         type=int,
         default=14,
@@ -547,7 +543,6 @@ def main():
 
     res = creer_backup_critique(
         output_dir=args.output_dir or dossier_backup_defaut(),
-        inclure_secrets=args.include_secrets,
         keep=args.keep,
         dry_run=args.dry_run,
     )

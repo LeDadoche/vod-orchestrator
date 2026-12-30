@@ -13,7 +13,7 @@ Strict separation between **application code**, **critical state/config data**, 
 | `/opt/orchestrateur-vod/` | Python source code, `.venv/`, Linux `youtubeuploader` binary | Reproducible (Git / source) |
 | `/var/lib/orchestrateur-vod/config/` | `config.json`, `streamers.json`, `ow2_maps.json` | **YES (daily)** |
 | `/var/lib/orchestrateur-vod/state/` | `historique_vods.json`, `state.json`, `quota_usage.json`, `backups_descriptions/` | **YES (daily)** |
-| `/var/lib/orchestrateur-vod/secrets/` | `secrets.json`, `client_secrets.json`, `request.token`, `yt_chapters_token.json`, `yt_cookies.txt`, `env` (`chmod 600`) | **YES (`0600` archive)** |
+| `/var/lib/orchestrateur-vod/secrets/` | `secrets.json`, `client_secrets.json`, `request.token`, `yt_chapters_token.json`, `yt_cookies.txt`, `env` (`chmod 600`) | **By hand, encrypted** (`sauvegarde_secrets.py`) |
 | `/var/lib/orchestrateur-vod/logs/` | `orchestrateur.log` (rotating 5x5 MB), `enregistrements/` | No |
 | `/srv/vod_recordings/` | `temp_records/`, `temp_downloads/`, `upload_queue/`, `final_vods/`, `debug_crops/` | No (disposable) |
 | `/var/backups/orchestrateur-vod/` | Critical `.tar.gz` archives (14-day rotation, ideally synced to a NAS, USB drive, or secondary host) | Backup destination |
@@ -22,16 +22,22 @@ Strict separation between **application code**, **critical state/config data**, 
 
 ## 2. Step 1 — Export Data from Windows 11
 
-On the Windows host (inside the repository directory), create a verifiable archive containing configuration, state, and secrets:
+On the Windows host (inside the repository directory), create a verifiable archive containing configuration and state:
 
 ```powershell
-python backup_critique.py --include-secrets --output-dir .\migration_export --keep 0
+python backup_critique.py --output-dir .\migration_export --keep 0
 ```
 
 Verify the SHA-256 integrity of the generated archive:
 
 ```powershell
 python backup_critique.py --verify .\migration_export\orchestrateur_backup_*.tar.gz
+```
+
+Secrets and tokens are never part of that archive, because it is not encrypted. Export them separately with 7-Zip (AES-256, password prompt), outside the repository directory:
+
+```powershell
+python sauvegarde_secrets.py D:\BACKUP\Secrets_VOD
 ```
 
 *(Delete the `migration_export` directory on Windows once the transfer is complete.)*
@@ -43,7 +49,7 @@ python backup_critique.py --verify .\migration_export\orchestrateur_backup_*.tar
 ### A. Required System Packages
 ```bash
 sudo apt update
-sudo apt install -y python3 python3-venv python3-pip ffmpeg curl unzip tzdata
+sudo apt install -y python3 python3-venv python3-pip ffmpeg curl unzip tzdata p7zip-full
 ```
 
 ### B. Create the Directory Tree (replace `vod` with the target Linux user if different)
@@ -80,7 +86,7 @@ chmod +x /opt/orchestrateur-vod/youtubeuploader
 
 ## 4. Step 3 — Import the Backup from Windows and Adjust `config.json`
 
-Transfer the `.tar.gz` archive to the Linux host via `scp`, verify it, and extract it:
+Transfer the `.tar.gz` archive and the encrypted `orchestrateur_secrets_*.7z` archive to the Linux host via `scp`, then verify and extract them:
 
 ```bash
 # 1. Verify SHA-256 integrity
@@ -92,11 +98,13 @@ tar -xzf ~/orchestrateur_backup_*.tar.gz -C /tmp/restore_orch
 
 cp -a /tmp/restore_orch/config/*  /var/lib/orchestrateur-vod/config/
 cp -a /tmp/restore_orch/state/*   /var/lib/orchestrateur-vod/state/
-cp -a /tmp/restore_orch/secrets/* /var/lib/orchestrateur-vod/secrets/
 
-# 3. Restrict permissions on secrets and clean up
+# 3. Extract the secrets directly into their final directory (7-Zip asks for the password)
+7z x ~/orchestrateur_secrets_*.7z -o/var/lib/orchestrateur-vod/secrets/
+
+# 4. Restrict permissions on secrets and clean up
 chmod 600 /var/lib/orchestrateur-vod/secrets/*
-rm -rf /tmp/restore_orch ~/orchestrateur_backup_*.tar.gz
+rm -rf /tmp/restore_orch ~/orchestrateur_backup_*.tar.gz ~/orchestrateur_secrets_*.7z
 ```
 
 **Important:** Replace `config.json` with the Linux template (or update any Windows `C:\...` paths inside it):
@@ -174,7 +182,8 @@ The `request.token` and `yt_chapters_token.json` files transfer directly. If `re
 
 Each archive in `/var/backups/orchestrateur-vod/` is only a few dozen kilobytes. To survive a complete SSD failure on the mini-PC:
 - Sync `/var/backups/orchestrateur-vod/` to a secondary storage target (NAS, external USB drive, another host via Syncthing/`rsync`/cron, or encrypted remote storage via `rclone`).
-- In the event of SSD failure, full restoration on a replacement host takes under 5 minutes by replaying Steps 2 through 4 with the latest `.tar.gz` archive.
+- In the event of SSD failure, full restoration on a replacement host takes under 5 minutes by replaying Steps 2 through 4 with the latest `.tar.gz` archive and the latest encrypted secrets archive.
+- The daily archive does not contain the secrets. After every change of secret, YouTube sign-in, or cookies, run `ORCH_CONFIG_DIR=/var/lib/orchestrateur-vod/config ORCH_SECRETS_DIR=/var/lib/orchestrateur-vod/secrets .venv/bin/python sauvegarde_secrets.py <destination>` from `/opt/orchestrateur-vod`.
 
 ---
 
