@@ -146,6 +146,6 @@ def test_chemins_ecrits_ou_lus_limites(avec_jeton, tmp_path):
 def test_page_sans_valeur_brute_dans_les_scripts():
     with open(os.path.join(ROOT_DIR, "web_assets", "index.html"), encoding="utf-8") as f:
         page = f.read()
-    assert not re.findall(r"on(?:click|keydown)=\"[^\"]*'\$\{esc\(", page)
+    assert not re.findall(r"on(?:click|keydown|change)=\"[^\"]*'\$\{esc\(", page)
     assert not re.findall(r'href="\$\{esc\(', page)
     assert "bkp-include-secrets" not in page

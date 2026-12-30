@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#0f1117">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -72,7 +72,6 @@
   .tab-panel { display: none; }
   .tab-panel.active { display: block; }
 
-  .grid-kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-bottom: 16px; }
   .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; margin-bottom: 16px; }
   .card {
     background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
@@ -148,7 +147,6 @@
   .toolbar select { width: auto; height: 34px; padding: 0 30px 0 10px; background-position: right 10px center; }
 
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  table.rec-table { table-layout: fixed; }
   .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
   th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
   th:first-child, td:first-child { padding-left: 0; }
@@ -327,38 +325,9 @@
   .card, .gf-panel, .tool-card, .cfg-section, .streamer-card { min-width: 0; }
   .table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .table-wrap table { min-width: 540px; }
-  .table-wrap table.rec-table { min-width: 650px; }
   .table-wrap table.proc-table, .table-wrap table.cu-table { min-width: 680px; }
 
   /* Activity Pipeline / Timeline */
-  .pl-head {
-    display: flex; align-items: center; justify-content: space-between;
-    flex-wrap: wrap; gap: 8px; margin-bottom: 12px;
-  }
-  .pl-head h2 { margin: 0; }
-  .pl-subhead {
-    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px;
-    color: var(--muted); margin: 12px 0 8px;
-  }
-  .pl-subhead:first-child { margin-top: 0; }
-  .pl-job {
-    background: #12151e; border: 1px solid var(--border); border-radius: 8px;
-    padding: 12px 14px; margin-bottom: 10px;
-  }
-  .pl-job:last-child { margin-bottom: 0; }
-  .pl-job-head {
-    display: flex; align-items: center; justify-content: space-between;
-    flex-wrap: wrap; gap: 8px; margin-bottom: 10px;
-  }
-  .pl-job-id { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
-  .pl-job-title {
-    font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis;
-    white-space: nowrap; max-width: 420px;
-  }
-  .pl-job-meta {
-    display: flex; align-items: center; gap: 8px; font-size: 12px;
-    color: var(--muted); font-variant-numeric: tabular-nums;
-  }
   .pl-steps {
     display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
     gap: 6px;
@@ -407,24 +376,6 @@
   }
   .pl-step.st-error .pl-step-detail { color: #f59b94; }
   .pl-step-actions { margin-top: 4px; }
-  .pl-prog {
-    margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border);
-  }
-  .pl-prog .progress-bar { height: 7px; margin: 0 0 6px; }
-  .pl-prog-metrics {
-    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
-    gap: 8px; font-size: 12px; color: var(--text); font-variant-numeric: tabular-nums;
-  }
-  .pl-prog-metrics .muted { color: var(--muted); }
-  .pl-indet {
-    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
-    gap: 8px; font-size: 12px; color: var(--text); font-variant-numeric: tabular-nums;
-  }
-  .pl-indet-left { display: inline-flex; align-items: center; gap: 7px; }
-  .pl-indet-dot {
-    width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
-    animation: pulse 1.6s infinite; flex-shrink: 0;
-  }
   .pl-recent-list { display: flex; flex-direction: column; gap: 6px; }
   .pl-recent-item {
     background: #12151e; border: 1px solid var(--border); border-radius: 7px; overflow: hidden;
@@ -528,17 +479,7 @@
 
   /* Mobile responsive (phones & small viewports) */
   @media (max-width: 768px) {
-    header { position: static; padding: 12px; gap: 8px; }
-    .brand { width: 100%; font-size: 15px; }
-    .lang-switch { margin-left: auto; }
-    nav {
-      width: 100%; flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch;
-      scrollbar-width: none; padding-bottom: 2px; gap: 4px;
-    }
-    nav::-webkit-scrollbar { display: none; }
-    .tab-btn { flex: 0 0 auto; white-space: nowrap; padding: 6px 10px; font-size: 12.5px; }
-    main { padding: 12px 12px 48px; }
-    .grid-2, .grid-kpi, .gf-grid, .gf-stats, .streamer-grid, .form-grid, .cfg-checks, .disc-global {
+    .grid-2, .gf-grid, .gf-stats, .streamer-grid, .form-grid, .cfg-checks, .disc-global {
       grid-template-columns: 1fr !important;
     }
     .card, .cfg-section, .gf-panel, .tool-card { padding: 12px; }
@@ -574,116 +515,342 @@
     .tw-add-form { grid-template-columns: 1fr; }
     .tw-src-url { min-width: 0; width: 100%; }
   }
+  /* ===== App shell: side menu on desktop, bottom bar on phones ===== */
+  .btn, .tab-btn, .lang-btn { font-family: inherit; }
+  .ico { width: 18px; height: 18px; flex: 0 0 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .hdr-etat { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 500; color: var(--muted); }
+  .nav-sec { display: contents; }
+  .tab-btn { display: inline-flex; align-items: center; gap: 10px; }
+  #nav-plus { display: none; }
+  .page-title { font-size: 20px; font-weight: 700; margin: 0 0 16px; line-height: 1.25; letter-spacing: -.2px; }
+  @media (min-width: 1001px) {
+    body { padding-left: 216px; }
+    header {
+      position: fixed; inset: 0 auto 0 0; width: 216px; padding: 20px 12px 16px; gap: 20px;
+      flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start;
+      border-bottom: none; border-right: 1px solid var(--border); overflow-y: auto;
+    }
+    .brand { flex-direction: column; align-items: flex-start; gap: 4px; padding: 0 10px; font-size: 15px; }
+    nav { flex-direction: column; flex-wrap: nowrap; gap: 2px; }
+    .tab-btn { width: 100%; padding: 9px 10px; text-align: left; }
+    .tab-btn.active { background: var(--panel2); color: var(--text); }
+    .tab-btn.active .ico { color: var(--accent); }
+    .nav-sec::before { content: ''; height: 1px; background: var(--border); margin: 10px; }
+    .lang-switch { margin: auto 10px 0; align-self: flex-start; }
+    main { max-width: 1320px; padding: 24px 28px 48px; }
+  }
+  @media (max-width: 1000px) {
+    header { position: static; flex-wrap: nowrap; padding: 10px 14px; }
+    .brand { width: auto; font-size: 15px; }
+    .lang-switch { margin-left: auto; }
+    main { padding: 14px 14px calc(88px + env(safe-area-inset-bottom)); }
+    nav {
+      position: fixed; left: 0; right: 0; bottom: 0; width: auto; z-index: 40; overflow: visible;
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 0;
+      background: var(--panel); border-top: 1px solid var(--border);
+      padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+    }
+    .tab-btn, #nav-plus {
+      display: flex; flex-direction: column; justify-content: center; gap: 3px; min-height: 50px; min-width: 0;
+      padding: 4px 2px; font-size: 11px; white-space: nowrap;
+    }
+    .tab-btn .ico { width: 21px; height: 21px; flex-basis: 21px; }
+    .tab-btn.active { background: transparent; color: var(--accent); }
+    .nav-sec {
+      display: none; position: absolute; right: 8px; bottom: calc(100% + 8px); min-width: 210px; padding: 6px;
+      background: var(--panel2); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,.45);
+    }
+    nav.open .nav-sec { display: block; }
+    .nav-sec .tab-btn { flex-direction: row; justify-content: flex-start; width: 100%; min-height: 46px; padding: 0 12px; gap: 12px; font-size: 14px; }
+    .toast-stack { bottom: calc(76px + env(safe-area-inset-bottom)) !important; }
+  }
+
+  /* Quieter destructive buttons: red text, solid only on hover */
+  .btn.danger { background: transparent; border-color: rgba(231,76,60,.45); color: #ff8f84; }
+  .btn.danger:hover:not(:disabled) { background: #922b21; border-color: var(--red); color: #fff; }
+  .btn.ghost { background: transparent; border-color: transparent; color: var(--muted); padding: 6px; }
+  .btn.ghost:hover:not(:disabled) { color: var(--text); background: var(--panel2); border-color: transparent; }
+  .btn.ghost .ico { width: 16px; height: 16px; flex-basis: 16px; }
+  .btn.warn { background: transparent; border-color: rgba(243,156,18,.45); color: #f7c06a; }
+  .btn.warn:hover:not(:disabled) { background: #9a6007; border-color: var(--orange); color: #fff; }
+  .badge { white-space: nowrap; }
+  .empty { font-style: normal; }
+
+  /* Sub-tabs */
+  .subtabs { gap: 4px; padding-bottom: 0; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+  .subtabs .btn { background: transparent; border: none; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted); padding: 9px 12px; font-size: 13px; }
+  .subtabs .btn:hover:not(:disabled) { color: var(--text); }
+  .subtabs .btn.primary { background: transparent; color: var(--text); border-bottom-color: var(--accent); }
+  .subtabs .badge { font-weight: 600; padding: 0 7px; }
+
+  /* Dashboard */
+  .dash-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px 24px; flex-wrap: wrap; margin-bottom: 18px; }
+  .dash-top .page-title { margin: 0 0 2px; display: flex; align-items: center; gap: 10px; }
+  .etat-ico { width: 12px; height: 12px; border-radius: 50%; background: var(--green); flex: 0 0 12px; }
+  .etat-ico.warn { background: var(--orange); }
+  .etat-ico.err { background: var(--red); }
+  .dash-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .alertes { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+  .alertes:empty { display: none; }
+  .alerte {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap;
+    background: var(--panel); border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 8px; padding: 10px 14px;
+  }
+  .alerte.warn { border-left-color: var(--orange); }
+  .alerte.err { border-left-color: var(--red); }
+  .alerte.ok { border-left-color: var(--green); }
+  .alerte > div { flex: 1 1 260px; min-width: 0; }
+  .alerte span { color: var(--muted); }
+  .dash-grid { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 16px; align-items: start; }
+  .dash-main, .dash-side { min-width: 0; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+  .card .card-head h2 { margin: 0; display: inline-flex; align-items: center; gap: 6px; }
+  @media (max-width: 1180px) {
+    .dash-grid { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+    .dash-main, .dash-side { display: contents; }
+    #card-recents { order: 2; }
+  }
+
+  /* One activity = one row with its step track */
+  .act { padding: 14px 0; border-top: 1px solid var(--border); }
+  .act:first-child { padding-top: 0; border-top: none; }
+  .act:last-child { padding-bottom: 0; }
+  .act-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .act-id { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 14px; }
+  .act-btns { display: flex; align-items: center; gap: 6px; }
+  .act-title { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
+  .act-line { display: flex; justify-content: space-between; gap: 4px 16px; flex-wrap: wrap; font-size: 13px; margin-top: 8px; font-variant-numeric: tabular-nums; }
+  .act-line .muted { color: var(--muted); }
+  .act-line .err { color: #ff8f84; }
+  .track { display: flex; gap: 3px; margin-top: 9px; }
+  .track i { flex: 1; height: 5px; border-radius: 3px; background: var(--panel2); overflow: hidden; }
+  .track i.done { background: var(--green); opacity: .7; }
+  .track i.active { background: rgba(91,140,255,.3); }
+  .track i.error { background: var(--red); }
+  .track i b { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+  .track i.indet { background: var(--accent); animation: pulse 2.4s ease-in-out infinite; }
+  .track i.rec { background: var(--red); animation: pulse 2.4s ease-in-out infinite; }
+  .act .pl-steps { margin-top: 12px; }
+  .btn.chev .pl-chev { transition: transform 140ms ease; }
+  .btn.chev[aria-expanded="true"] .pl-chev { transform: rotate(90deg); }
+  .act-recents { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px; }
+  .act-recents > summary { cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 600; }
+  .act-recents .pl-recent-list { margin-top: 10px; }
+
+  /* Gauges (quota, disk): label + value on one line, the bar always shows that value */
+  .jauge + .jauge { margin-top: 14px; }
+  .jauge-l { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .jauge-l strong { font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .jauge .progress-bar { height: 7px; margin: 6px 0 4px; }
+  .carte-pied { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+
+  /* Compact lists */
+  .liste { list-style: none; margin: 0; padding: 0; }
+  .liste li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 0; border-top: 1px solid var(--border); }
+  .liste li:first-child { border-top: none; padding-top: 0; }
+  .liste li:last-child { padding-bottom: 0; }
+  .liste .l-txt { min-width: 0; flex: 1; }
+  .liste .l-titre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+  .liste .l-titre a { color: var(--text); }
+  .up-cours { padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--border); }
+  .up-cours .progress-bar { height: 7px; margin: 6px 0; }
+
+  .opt-av { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px; }
+  .opt-av > summary { cursor: pointer; color: var(--muted); font-weight: 600; font-size: 13px; }
+  .opt-av > .form-grid { margin-top: 14px; }
+  .barre-modifs {
+    position: sticky; bottom: 16px; z-index: 30; display: none; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    background: var(--panel2); border: 1px solid var(--accent); border-radius: 10px; padding: 10px 14px; box-shadow: 0 6px 24px rgba(0,0,0,.4);
+  }
+  .barre-modifs.on { display: flex; }
+  .table-wrap table.fit { min-width: 0; }
+
+  @media (max-width: 1000px) { .barre-modifs { bottom: calc(70px + env(safe-area-inset-bottom)); } }
+  @media (max-width: 768px) {
+    .page-title { font-size: 18px; }
+    .dash-actions { width: 100%; }
+    .btn { min-height: 36px; }
+    .btn.sm { min-height: 34px; }
+    .act-btns { margin-left: auto; }
+    .act-id .kpi-sub { display: none; }
+    /* Wide VOD tables become stacked cards */
+    .table-wrap table.cu-table { min-width: 0; display: block; }
+    .cu-table thead { display: none; }
+    .cu-table tbody { display: block; }
+    .cu-table tr { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+    .cu-table tr:last-child { border-bottom: none; }
+    .cu-table td { display: block; border: none; padding: 0; }
+    .cu-table td.c-titre { flex: 1 1 100%; order: 1; overflow-wrap: anywhere; }
+    .cu-table td:not(.c-titre):not(.c-tete) { order: 2; }
+    .cu-table td.c-act { margin-left: auto; }
+  }
+  @media (prefers-reduced-motion: reduce) { .track i { animation: none !important; } }
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-dashboard" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z"/></symbol>
+  <symbol id="i-catchup" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/></symbol>
+  <symbol id="i-ocr" viewBox="0 0 24 24"><path d="M4 6h10M4 12h16M4 18h7"/><circle cx="18" cy="6" r="2"/><circle cx="15" cy="18" r="2"/></symbol>
+  <symbol id="i-streamers" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.5 4-6.5 8-6.5s7 2 8 6.5"/></symbol>
+  <symbol id="i-health" viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></symbol>
+  <symbol id="i-logs" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7"/></symbol>
+  <symbol id="i-config" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></symbol>
+  <symbol id="i-suppr" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></symbol>
+</svg>
 <header>
   <div class="brand">
-    <span id="hdr-dot" class="dot" role="status" data-i18n-aria-label="status.aria_connecting" aria-label="Connecting"></span>
     <span data-i18n="app.brand">VOD Orchestrator</span>
-    <span id="hdr-mode" class="badge info" data-i18n="status.connecting">Connecting...</span>
-    <div class="lang-switch" role="group" data-i18n-aria-label="app.lang_switcher_aria" aria-label="Interface language">
-      <button type="button" class="lang-btn active" data-lang-btn="en" aria-pressed="true" onclick="I18N.setLang('en')">EN</button>
-      <button type="button" class="lang-btn" data-lang-btn="fr" aria-pressed="false" onclick="I18N.setLang('fr')">FR</button>
-    </div>
+    <span class="hdr-etat"><span id="hdr-dot" class="dot" role="status" data-i18n-aria-label="status.aria_connecting" aria-label="Connecting"></span><span id="hdr-mode" data-i18n="status.connecting">Connecting...</span></span>
   </div>
-  <nav>
-    <button class="tab-btn active" data-tab="dashboard" data-i18n="nav.dashboard">Dashboard</button>
-    <button class="tab-btn" data-tab="catchup" data-i18n="nav.vods">VOD Manager</button>
-    <button class="tab-btn" data-tab="health" data-i18n="nav.health">System Health</button>
-    <button class="tab-btn" data-tab="logs" data-i18n="nav.logs">Live Logs</button>
-    <button class="tab-btn" data-tab="ocr" data-i18n="nav.ocr">OCR Control &amp; Preview</button>
-    <button class="tab-btn" data-tab="streamers" data-i18n="nav.streamers">Streamers</button>
-    <button class="tab-btn" data-tab="config" data-i18n="nav.config">Configuration</button>
+  <nav id="nav-principale" data-i18n-aria-label="nav.aria" aria-label="Main menu">
+    <button type="button" class="tab-btn active" data-tab="dashboard"><svg class="ico" aria-hidden="true"><use href="#i-dashboard"/></svg><span data-i18n="nav.dashboard">Dashboard</span></button>
+    <button type="button" class="tab-btn" data-tab="catchup"><svg class="ico" aria-hidden="true"><use href="#i-catchup"/></svg><span data-i18n="nav.vods">VOD Manager</span></button>
+    <button type="button" class="tab-btn" data-tab="ocr"><svg class="ico" aria-hidden="true"><use href="#i-ocr"/></svg><span data-i18n="nav.ocr">OCR Control</span></button>
+    <button type="button" class="tab-btn" data-tab="streamers"><svg class="ico" aria-hidden="true"><use href="#i-streamers"/></svg><span data-i18n="nav.streamers">Streamers</span></button>
+    <div class="nav-sec">
+      <button type="button" class="tab-btn" data-tab="health"><svg class="ico" aria-hidden="true"><use href="#i-health"/></svg><span data-i18n="nav.health">System health</span></button>
+      <button type="button" class="tab-btn" data-tab="logs"><svg class="ico" aria-hidden="true"><use href="#i-logs"/></svg><span data-i18n="nav.logs">Logs</span></button>
+      <button type="button" class="tab-btn" data-tab="config"><svg class="ico" aria-hidden="true"><use href="#i-config"/></svg><span data-i18n="nav.config">Settings</span></button>
+    </div>
+    <button type="button" id="nav-plus" class="tab-btn" aria-expanded="false" onclick="basculerMenuPlus()"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg><span data-i18n="nav.more">More</span></button>
   </nav>
+  <div class="lang-switch" role="group" data-i18n-aria-label="app.lang_switcher_aria" aria-label="Interface language">
+    <button type="button" class="lang-btn active" data-lang-btn="en" aria-pressed="true" onclick="I18N.setLang('en')">EN</button>
+    <button type="button" class="lang-btn" data-lang-btn="fr" aria-pressed="false" onclick="I18N.setLang('fr')">FR</button>
+  </div>
 </header>
 
 <main>
   <!-- ==================== 1. DASHBOARD ==================== -->
   <section id="tab-dashboard" class="tab-panel active">
-    <div class="toolbar">
-      <button id="btn-pause-uploads" class="btn success" onclick="togglePauseUploads(this)" data-i18n="actions.uploads_active">Uploads active</button>
-      <span class="lbl-row">
-        <button id="btn-drain-mode" class="btn" onclick="toggleModeDrain(this)" data-i18n="actions.drain_mode">Stop after lives</button>
-        <button type="button" class="tip" tabindex="0" data-i18n-aria-label="common.help" aria-label="Help" data-i18n-tip="dashboard.drain_tip" data-tip="Blocks new captures and catch-ups, lets ongoing live recordings finish, then sends a Discord alert once safe to restart.">?</button>
-      </span>
-      <button class="btn" onclick="triggerCatchup(this)" data-i18n="actions.run_catchup">Run catch-up</button>
-      <span id="dash-feux" class="kpi-sub"></span>
-    </div>
-    <div id="dash-auth-banner" class="card" style="display:none; border-color: rgba(243,156,18,.5); padding:10px 14px; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;"></div>
-    <div id="dash-drain-banner" class="card" style="display:none; border-color: rgba(243,156,18,.5);"></div>
-
-    <div class="grid-kpi">
-      <div class="card">
-        <div class="kpi-title" data-i18n="dashboard.kpi_recordings">Active recordings</div>
-        <div id="kpi-rec-val" class="kpi-val">0</div>
-        <div id="kpi-rec-sub" class="kpi-sub"></div>
+    <div class="dash-top">
+      <div>
+        <h1 class="page-title"><span id="dash-etat-ico" class="etat-ico" aria-hidden="true"></span><span id="dash-etat" data-i18n="common.loading">Loading...</span></h1>
+        <div id="dash-resume" class="kpi-sub"></div>
+        <div id="dash-feux" class="kpi-sub"></div>
       </div>
-
-      <div class="card">
-        <div class="kpi-title" data-i18n="dashboard.kpi_upload">YouTube upload</div>
-        <div id="kpi-up-val" class="kpi-val" data-i18n="status.idle">Idle</div>
-        <div class="progress-bar"><div id="kpi-up-bar" class="progress-fill" style="width:0%"></div></div>
-        <div id="kpi-up-sub" class="kpi-sub" data-i18n="dashboard.kpi_upload_queue_empty">Upload queue empty</div>
-      </div>
-
-      <div class="card">
-        <div class="kpi-title"><span data-i18n="dashboard.kpi_quota">YouTube quota</span> <button type="button" class="tip" tabindex="0" data-i18n-aria-label="common.help" aria-label="Help" data-i18n-tip="dashboard.kpi_quota_tip" data-tip="Local estimate shared between the orchestrator and retro_chapitres. Google counts uploads separately (100 per day). Thumbnails, playlists and chapter updates share 10,000 units per day. Both reset at midnight Pacific time.">?</button></div>
-        <div id="kpi-q-val" class="kpi-val">—</div>
-        <div class="progress-bar"><div id="kpi-q-bar" class="progress-fill green" style="width:0%"></div></div>
-        <div id="kpi-q-sub" class="kpi-sub">—</div>
-        <div id="kpi-q-actions" style="margin-top:8px;"></div>
-      </div>
-
-      <div class="card">
-        <div class="kpi-title"><span data-i18n="dashboard.kpi_disk">Disk space</span> <button type="button" class="tip" tabindex="0" data-i18n-aria-label="common.help" aria-label="Help" data-i18n-tip="dashboard.kpi_disk_tip" data-tip="Free space on the volume containing the Recordings directory.">?</button></div>
-        <div id="kpi-disk-val" class="kpi-val">—</div>
-        <div class="progress-bar"><div id="kpi-disk-bar" class="progress-fill" style="width:0%"></div></div>
-        <div id="kpi-disk-sub" class="kpi-sub">—</div>
+      <div class="dash-actions">
+        <button id="btn-pause-uploads" class="btn" onclick="togglePauseUploads(this)" data-i18n="actions.pause_uploads">Pause uploads</button>
+        <button class="btn" onclick="triggerCatchup(this)" data-i18n="actions.run_catchup">Run catch-up</button>
+        <span class="lbl-row">
+          <button id="btn-drain-mode" class="btn" onclick="toggleModeDrain(this)" data-i18n="actions.drain_mode">Stop after lives</button>
+          <button type="button" class="tip" tabindex="0" data-i18n-aria-label="common.help" aria-label="Help" data-i18n-tip="dashboard.drain_tip" data-tip="Blocks new captures and catch-ups, lets ongoing live recordings finish, then sends a Discord alert once safe to restart.">?</button>
+        </span>
       </div>
     </div>
+    <div id="dash-alertes" class="alertes" role="status"></div>
 
-    <div class="card">
-      <h2 data-i18n="dashboard.sec_recordings">Active live recordings</h2>
-      <div id="box-recordings"><div class="empty" data-i18n="dashboard.empty_recordings">No active live recording.</div></div>
-    </div>
+    <div class="dash-grid">
+      <div class="dash-main">
+        <div id="card-pipeline" class="card">
+          <div class="card-head">
+            <h2><span data-i18n="pipeline.title">In progress</span>
+              <button type="button" class="tip" tabindex="0" data-i18n-aria-label="common.help" aria-label="Help" data-i18n-tip="pipeline.tip" data-tip="Every live recording, catch-up, upload, and OCR job, with its current step.">?</button></h2>
+          </div>
+          <div id="box-pipeline"><div class="empty" data-i18n="common.loading">Loading...</div></div>
+          <details id="pl-recents" class="act-recents" style="display:none;">
+            <summary id="pl-recents-titre"></summary>
+            <div id="box-pipeline-recents"></div>
+          </details>
+        </div>
 
-    <div id="card-pipeline" class="card">
-      <div class="pl-head">
-        <h2 class="lbl-row">
-          <span data-i18n="pipeline.title">Activity Pipeline</span>
-          <button type="button" class="tip" tabindex="0" data-i18n-aria-label="common.help" aria-label="Help" data-i18n-tip="pipeline.tip" data-tip="End-to-end timeline of active and recently completed recordings, catch-ups, uploads, and OCR jobs.">?</button>
-        </h2>
-        <span id="pl-summary" class="kpi-sub num"></span>
+        <div id="card-recents" class="card">
+          <div class="card-head">
+            <h2 data-i18n="dashboard.sec_recent">Recent uploads</h2>
+            <button class="btn sm" onclick="activerSousOngletVods('suivi'); activerOnglet('catchup', true)" data-i18n="actions.full_vod_view">View all</button>
+          </div>
+          <div id="box-recent"><div class="empty" data-i18n="dashboard.empty_recent">No recent uploads.</div></div>
+        </div>
       </div>
-      <div id="box-pipeline">
-        <div class="empty" data-i18n="pipeline.empty_all">No active or recent pipeline job.</div>
-      </div>
-    </div>
 
-    <div class="grid-2">
-      <div class="card">
-        <h2><span data-i18n="dashboard.sec_queue">Upload queue</span> <span id="cnt-queue" class="badge">0</span></h2>
-        <div id="box-queue"><div class="empty" data-i18n="dashboard.empty_queue">No VOD waiting for upload.</div></div>
-      </div>
-      <div class="card">
-        <h2 class="lbl-row"><span data-i18n="dashboard.sec_postlive_failed">Post-Live &amp; Failures</span> <span id="cnt-failed" class="badge">0</span> <button type="button" class="tip" tabindex="0" data-i18n-aria-label="common.help" aria-label="Help" data-i18n-tip="dashboard.postlive_tip" data-tip="Finished live streams waiting for the official VOD and failed uploads scheduled for retry.">?</button></h2>
-        <div id="box-postlive"></div>
-        <div id="box-failed" style="margin-top:12px;"></div>
-      </div>
-    </div>
+      <div class="dash-side">
+        <div id="card-suite" class="card" style="display:none;">
+          <div class="card-head">
+            <h2><span data-i18n="dashboard.sec_postlive_failed">Waiting &amp; failed</span> <span id="cnt-failed" class="badge">0</span>
+              <button type="button" class="tip" tabindex="0" data-i18n-aria-label="common.help" aria-label="Help" data-i18n-tip="dashboard.postlive_tip" data-tip="Finished live streams waiting for the official VOD and failed uploads scheduled for retry.">?</button></h2>
+          </div>
+          <div id="box-failed"></div>
+          <div id="box-postlive"></div>
+        </div>
 
-    <div class="card">
-      <div class="toolbar" style="justify-content:space-between; margin-bottom:8px;">
-        <h2 style="margin:0;" data-i18n="dashboard.sec_recent">Recent uploads</h2>
-        <button class="btn sm" onclick="activerOnglet('catchup', true)" data-i18n="actions.full_vod_view">Full tracking (VOD Manager) →</button>
+        <div class="card">
+          <div class="card-head">
+            <h2><span data-i18n="dashboard.sec_queue">Upload queue</span> <span id="cnt-queue" class="badge">0</span></h2>
+            <span id="up-etat" class="badge public" data-i18n="actions.uploads_active">Uploads active</span>
+          </div>
+          <div id="up-cours" class="up-cours" style="display:none;">
+            <div class="jauge-l"><span id="kpi-up-val"></span><strong id="kpi-up-pct"></strong></div>
+            <div class="progress-bar"><div id="kpi-up-bar" class="progress-fill" style="width:0%"></div></div>
+            <div id="kpi-up-sub" class="kpi-sub"></div>
+          </div>
+          <div id="box-queue"><div class="empty" data-i18n="dashboard.empty_queue">No VOD waiting for upload.</div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2><span data-i18n="dashboard.kpi_quota">YouTube quota</span>
+              <button type="button" class="tip" tabindex="0" data-i18n-aria-label="common.help" aria-label="Help" data-i18n-tip="dashboard.kpi_quota_tip" data-tip="Google applies two separate daily limits.">?</button></h2>
+          </div>
+          <div class="jauge">
+            <div class="jauge-l"><span data-i18n="dashboard.quota_uploads">Uploads today</span><strong id="kpi-q-val">—</strong></div>
+            <div class="progress-bar"><div id="kpi-q-bar" class="progress-fill green" style="width:0%"></div></div>
+          </div>
+          <div class="jauge">
+            <div class="jauge-l"><span data-i18n="dashboard.quota_other">Other operations</span><strong id="kpi-qu-val">—</strong></div>
+            <div class="progress-bar"><div id="kpi-qu-bar" class="progress-fill green" style="width:0%"></div></div>
+            <div class="kpi-sub" data-i18n="dashboard.quota_other_sub">Thumbnails, playlists, chapters</div>
+          </div>
+          <div id="kpi-q-sub" class="carte-pied">—</div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2><span data-i18n="dashboard.kpi_disk">Disk space</span>
+              <button type="button" class="tip" tabindex="0" data-i18n-aria-label="common.help" aria-label="Help" data-i18n-tip="dashboard.kpi_disk_tip" data-tip="Volume containing the Recordings directory.">?</button></h2>
+          </div>
+          <div class="jauge">
+            <div class="jauge-l"><strong id="kpi-disk-val">—</strong></div>
+            <div class="progress-bar"><div id="kpi-disk-bar" class="progress-fill" style="width:0%"></div></div>
+            <div id="kpi-disk-sub" class="kpi-sub">—</div>
+          </div>
+        </div>
       </div>
-      <div id="box-recent"><div class="empty" data-i18n="dashboard.empty_recent">No recent uploads.</div></div>
     </div>
   </section>
 
   <!-- ==================== 1B. VOD MANAGER ==================== -->
   <section id="tab-catchup" class="tab-panel">
+    <h1 class="page-title" data-i18n="nav.vods">VOD Manager</h1>
+    <div class="subtabs" id="vod-subtabs">
+      <button type="button" class="btn sm vod-sub-btn primary" data-vod-sub="suivi" onclick="activerSousOngletVods('suivi')"><span data-i18n="vods.sub_catalog">Uploaded VODs</span></button>
+      <button type="button" class="btn sm vod-sub-btn" data-vod-sub="scan" onclick="activerSousOngletVods('scan')"><span data-i18n="vods.sub_scan">Catch up</span></button>
+      <button type="button" class="btn sm vod-sub-btn" data-vod-sub="ignorees" onclick="activerSousOngletVods('ignorees')"><span data-i18n="vods.sub_skipped">Skipped</span></button>
+      <button type="button" class="btn sm vod-sub-btn" data-vod-sub="historique" onclick="activerSousOngletVods('historique')"><span data-i18n="vods.sub_history">Archived IDs</span></button>
+    </div>
+    <div id="vod-pane-suivi" class="vod-pane">
+    <div class="card">
+      <div class="toolbar" style="justify-content:space-between; margin-bottom:12px;">
+        <h3 class="lbl-row" style="margin:0;"><span data-i18n="vods.catalog_title">Centralized VOD &amp; upload tracking</span> <span id="cat-count-badge" class="badge">0</span> <button type="button" class="tip" tabindex="0" data-i18n-aria-label="common.help" aria-label="Help" data-i18n-tip="vods.catalog_tip" data-tip="Persistent ledger (vod_catalog.json) linking each original VOD, its ID, capture type (clean VOD, recovered, recording), download source (CHZZK, vodvod.top, etc.) and uploaded YouTube link.">?</button></h3>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <input id="cat-search" type="text" data-i18n-placeholder="vods.catalog_search_placeholder" placeholder="Streamer, ID, title, source, YouTube..." data-i18n-aria-label="vods.catalog_search_aria" aria-label="Filter VOD catalog" style="min-width:210px;" oninput="rendreCatalogVods()">
+          <select id="cat-filter-type" data-i18n-aria-label="vods.catalog_filter_type_aria" aria-label="Filter by type" onchange="rendreCatalogVods()">
+            <option value="all" data-i18n="vods.catalog_all_types">All types</option>
+            <option value="vod_propre" data-i18n="vods.type_clean_vod">Clean VOD</option>
+            <option value="vod_recuperee" data-i18n="vods.type_recovered_vod">Recovered VOD</option>
+            <option value="recording" data-i18n="vods.type_recording">Live recording</option>
+          </select>
+          <button id="btn-yt-sync" class="btn sm primary" onclick="synchroniserYouTubeCatalog(this)" data-i18n="actions.sync_youtube">Sync YouTube</button>
+          <button id="btn-yt-purge" class="btn sm danger" style="display:none;" onclick="purgerSupprimeesYouTube(this)"></button>
+          <button class="btn sm" onclick="chargerCatalogVods(this)" data-i18n="common.refresh">Refresh</button>
+        </div>
+      </div>
+      <div id="cat-table-box"><div class="empty" data-i18n="vods.catalog_loading">Loading centralized tracking...</div></div>
+    </div>
+    </div>
+    <div id="vod-pane-scan" class="vod-pane" style="display:none;">
     <div class="card">
       <h2 class="lbl-row"><span data-i18n="vods.scan_title">Scan available VODs</span> <button type="button" class="tip" tabindex="0" data-i18n-aria-label="common.help" aria-label="Help" data-i18n-tip="vods.scan_tip" data-tip="Lists available replays without downloading.">?</button></h2>
       <div id="cu-streamers-box" class="toolbar" style="gap:8px 16px; margin-bottom:12px;"></div>
@@ -721,31 +888,14 @@
       </div>
       <div id="cu-table-box"><div class="empty" data-i18n="vods.empty_scan_prompt">Select 'Scan VODs' to list available replays.</div></div>
     </div>
-
-    <div class="card">
-      <div class="toolbar" style="justify-content:space-between; margin-bottom:12px;">
-        <h3 class="lbl-row" style="margin:0;"><span data-i18n="vods.catalog_title">Centralized VOD &amp; upload tracking</span> <span id="cat-count-badge" class="badge">0</span> <button type="button" class="tip" tabindex="0" data-i18n-aria-label="common.help" aria-label="Help" data-i18n-tip="vods.catalog_tip" data-tip="Persistent ledger (vod_catalog.json) linking each original VOD, its ID, capture type (clean VOD, recovered, recording), download source (CHZZK, vodvod.top, etc.) and uploaded YouTube link.">?</button></h3>
-        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-          <input id="cat-search" type="text" data-i18n-placeholder="vods.catalog_search_placeholder" placeholder="Streamer, ID, title, source, YouTube..." data-i18n-aria-label="vods.catalog_search_aria" aria-label="Filter VOD catalog" style="min-width:210px;" oninput="rendreCatalogVods()">
-          <select id="cat-filter-type" data-i18n-aria-label="vods.catalog_filter_type_aria" aria-label="Filter by type" onchange="rendreCatalogVods()">
-            <option value="all" data-i18n="vods.catalog_all_types">All types</option>
-            <option value="vod_propre" data-i18n="vods.type_clean_vod">Clean VOD</option>
-            <option value="vod_recuperee" data-i18n="vods.type_recovered_vod">Recovered VOD</option>
-            <option value="recording" data-i18n="vods.type_recording">Live recording</option>
-          </select>
-          <button id="btn-yt-sync" class="btn sm primary" onclick="synchroniserYouTubeCatalog(this)" data-i18n="actions.sync_youtube">Sync YouTube</button>
-          <button id="btn-yt-purge" class="btn sm danger" style="display:none;" onclick="purgerSupprimeesYouTube(this)"></button>
-          <button class="btn sm" onclick="chargerCatalogVods(this)" data-i18n="common.refresh">Refresh</button>
-        </div>
-      </div>
-      <div id="cat-table-box"><div class="empty" data-i18n="vods.catalog_loading">Loading centralized tracking...</div></div>
     </div>
-
+    <div id="vod-pane-ignorees" class="vod-pane" style="display:none;">
     <div class="card">
       <h3 class="lbl-row"><span data-i18n="vods.skipped_title">Permanently skipped VODs</span> <span id="cu-skipped-count" class="badge">0</span> <button type="button" class="tip" tabindex="0" data-i18n-aria-label="common.help" aria-label="Help" data-i18n-tip="vods.skipped_tip" data-tip="Excluded from both global and manual catch-ups.">?</button></h3>
       <div id="cu-skipped-box"><div class="empty" data-i18n="vods.skipped_empty">No skipped VODs.</div></div>
     </div>
-
+    </div>
+    <div id="vod-pane-historique" class="vod-pane" style="display:none;">
     <div class="card">
       <div class="toolbar" style="justify-content:space-between; margin-bottom:12px;">
         <h3 class="lbl-row" style="margin:0;"><span data-i18n="vods.history_title">Archived VOD history</span> <span id="hist-total-badge" class="badge">0</span> <button type="button" class="tip" tabindex="0" data-i18n-aria-label="common.help" aria-label="Help" data-i18n-tip="vods.history_tip" data-tip="IDs recorded in historique_vods.json. Removing an ID allows re-downloading that VOD.">?</button></h3>
@@ -763,13 +913,14 @@
       </div>
       <div id="hist-box"><div class="empty" data-i18n="vods.history_loading">Loading history...</div></div>
     </div>
+    </div>
   </section>
 
   <!-- ==================== 1C. SYSTEM HEALTH & TOOL UPDATES ==================== -->
   <section id="tab-health" class="tab-panel">
     <div class="toolbar" style="justify-content:space-between;">
       <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-        <strong style="font-size:16px;" data-i18n="health.title">System health &amp; resources</strong>
+        <h1 class="page-title" style="margin:0;" data-i18n="nav.health">System health</h1>
         <span id="hl-host-meta" class="kpi-sub" data-i18n="common.loading">Loading...</span>
       </div>
       <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
@@ -870,6 +1021,7 @@
 
   <!-- ==================== 2. LIVE LOGS ==================== -->
   <section id="tab-logs" class="tab-panel">
+    <h1 class="page-title" data-i18n="nav.logs">Logs</h1>
     <div class="card">
       <div class="toolbar">
         <select id="log-filter-lvl" data-i18n-aria-label="logs.level_aria" aria-label="Log level">
@@ -889,6 +1041,7 @@
 
   <!-- ==================== 3. OCR CONTROL & PREVIEW ==================== -->
   <section id="tab-ocr" class="tab-panel">
+    <h1 class="page-title" data-i18n="nav.ocr">OCR Control</h1>
     <!-- Real-time status of automatic OCR triggered by the upload pipeline -->
     <div id="ocr-pipeline-card" class="card">
       <div class="toolbar" style="justify-content:space-between; margin-bottom:8px;">
@@ -912,6 +1065,10 @@
           <label><span class="lbl-row" data-i18n="ocr.yt_url_label">YouTube URL or ID</span>
             <input id="ocr-yt-id" type="text" data-i18n-placeholder="ocr.yt_url_placeholder" placeholder="https://youtu.be/... or 1XYX7E62Ve8">
           </label>
+        </div>
+        <details class="opt-av">
+          <summary data-i18n="ocr.advanced">Advanced options</summary>
+          <div class="form-grid">
           <label><span class="lbl-row"><span data-i18n="ocr.profile_label">Map detection profile</span> <button type="button" class="tip" tabindex="0" data-i18n-aria-label="common.help" aria-label="Help" data-i18n-tip="ocr.profile_yt_tip" data-tip="In automatic mode, selects ban_top_right from 2025-06-24 onward, otherwise VS screen and TAB scoreboard.">?</button></span>
             <select id="ocr-yt-profil">
               <option value="auto" selected data-i18n="common.automatic">Automatic</option>
@@ -951,6 +1108,7 @@
           <label class="check-row"><input id="ocr-yt-force" type="checkbox"> <span data-i18n="ocr.force_ocr">Force OCR</span> <button type="button" class="tip" tabindex="0" data-i18n-aria-label="common.help" aria-label="Help" data-i18n-tip="ocr.force_ocr_tip" data-tip="Ignores existing chapters in the YouTube description and re-runs download + OCR.">?</button></label>
           <label class="check-row"><input id="ocr-yt-crops" type="checkbox" checked> <span data-i18n="ocr.capture_crops">Control thumbnails</span> <button type="button" class="tip" tabindex="0" data-i18n-aria-label="common.help" aria-label="Help" data-i18n-tip="ocr.capture_crops_tip" data-tip="Saves a PNG thumbnail of each analyzed region for visual verification.">?</button></label>
         </div>
+        </details>
         <div style="margin-top:12px; display:flex; align-items:center; gap:4px;">
           <button class="btn primary" onclick="lancerPreviewYouTube(this)" data-i18n="actions.start_ocr_preview">Run OCR preview</button>
           <button type="button" class="tip" tabindex="0" data-i18n-aria-label="common.help" aria-label="Help" data-i18n-tip="ocr.preview_only_tip" data-tip="Preview only. Nothing is modified on YouTube until 'Apply on YouTube' is confirmed.">?</button>
@@ -968,6 +1126,10 @@
           <label><span class="lbl-row"><span data-i18n="ocr.local_path_label">Or file path</span> <button type="button" class="tip" tabindex="0" data-i18n-aria-label="common.help" aria-label="Help" data-i18n-tip="ocr.local_path_tip" data-tip="Full path to a local .mp4, .mkv, or .ts video file.">?</button></span>
             <input id="ocr-loc-path" type="text" data-i18n-placeholder="ocr.local_path_placeholder" placeholder="/path/to/video.mp4">
           </label>
+        </div>
+        <details class="opt-av">
+          <summary data-i18n="ocr.advanced">Advanced options</summary>
+          <div class="form-grid">
           <label><span class="lbl-row"><span data-i18n="ocr.profile_label">Map detection profile</span> <button type="button" class="tip" tabindex="0" data-i18n-aria-label="common.help" aria-label="Help" data-i18n-tip="ocr.profile_local_tip" data-tip="In automatic mode, selects the profile based on the date parsed from the VOD filename.">?</button></span>
             <select id="ocr-loc-profil">
               <option value="auto" selected data-i18n="common.automatic">Automatic</option>
@@ -999,6 +1161,7 @@
           </label>
           <label class="check-row"><input id="ocr-loc-crops" type="checkbox" checked> <span data-i18n="ocr.capture_crops">Control thumbnails</span></label>
         </div>
+        </details>
         <div style="margin-top:12px; display:flex; gap:8px;">
           <button class="btn primary" onclick="lancerPreviewLocal(this)" data-i18n="actions.analyze_local_vod">Analyze local VOD</button>
           <button class="btn" onclick="chargerVideosLocales(this)" data-i18n="actions.refresh_list">Refresh list</button>
@@ -1069,6 +1232,7 @@
 
   <!-- ==================== 4. STREAMERS ==================== -->
   <section id="tab-streamers" class="tab-panel">
+    <h1 class="page-title" data-i18n="nav.streamers">Streamers</h1>
     <div class="toolbar">
       <button class="btn primary" onclick="ouvrirModalStreamer(null)" data-i18n="actions.add_streamer">+ Add streamer</button>
       <button class="btn" onclick="chargerStreamers(this)" data-i18n="common.refresh">Refresh</button>
@@ -1094,7 +1258,7 @@
   <section id="tab-config" class="tab-panel">
     <div class="toolbar" style="justify-content:space-between;">
       <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap; flex:1 1 320px;">
-        <strong style="font-size:16px;" data-i18n="config.title">Configuration</strong>
+        <h1 class="page-title" style="margin:0;" data-i18n="nav.config">Settings</h1>
         <input id="cfg-search" type="text" data-i18n-placeholder="config.search_placeholder" placeholder="Search setting, Discord, Twitch, backup..." data-i18n-aria-label="config.search_aria" aria-label="Search configuration" style="min-width:260px; flex:0 1 340px;" oninput="filtrerConfiguration()">
         <span id="cfg-search-count" class="kpi-sub"></span>
       </div>
@@ -1181,8 +1345,12 @@
       </div>
     </div>
 
-    <div style="display:flex; justify-content:flex-end; margin-top:8px;">
-      <button class="btn primary" onclick="sauvegarderConfig(this)" data-i18n="actions.save_all">Save all</button>
+    <div id="cfg-barre" class="barre-modifs" role="status">
+      <span data-i18n="config.unsaved">Unsaved changes</span>
+      <span class="dash-actions" style="width:auto;">
+        <button class="btn" onclick="annulerModifsConfig()" data-i18n="common.cancel">Cancel</button>
+        <button class="btn primary" onclick="sauvegarderConfig(this)" data-i18n="actions.save_all">Save all</button>
+      </span>
     </div>
   </section>
 </main>
@@ -1301,6 +1469,8 @@ const STATE = {
   activeCfgSub: 'app',
   pipeline: { active: [], recent: [], revision: 0 },
   expandedPipelineJobs: new Set(),
+  horsLigne: false,
+  cfgModifs: new Set(),
 };
 
 function esc(s) {
@@ -1664,9 +1834,10 @@ function activerOnglet(tab, majHash=true) {
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
   btn.classList.add('active');
+  document.getElementById('nav-plus').classList.toggle('active', Boolean(btn.closest('.nav-sec')));
   panel.classList.add('active');
+  if (STATE.activeTab !== tab) window.scrollTo(0, 0);
   STATE.activeTab = tab;
-  try { btn.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' }); } catch (_) {}
   try { sessionStorage.setItem('orch_active_tab', tab); } catch (_) {}
   if (majHash && window.location.hash !== `#${tab}`) {
     try { history.replaceState(null, '', `#${tab}`); } catch (_) { window.location.hash = tab; }
@@ -1675,11 +1846,27 @@ function activerOnglet(tab, majHash=true) {
   if (tab === 'catchup') { chargerStreamersCatchup(); chargerCatalogVods(); chargerVodsIgnorees(); chargerHistoriqueVods(); }
   if (tab === 'health') { rafraichirHealth(); verifierMajOutils(false); }
   if (tab === 'streamers') chargerStreamers();
-  if (tab === 'config') chargerConfig();
+  if (tab === 'config' && !STATE.cfgModifs.size) chargerConfig();
   if (tab === 'ocr') { rafraichirStatut(); chargerVideosLocales(); chargerListeJobsOcr(); chargerBackupsDescriptions(); }
 }
 
-document.querySelectorAll('.tab-btn').forEach(btn => {
+function basculerMenuPlus(ouvrir) {
+  const nav = document.getElementById('nav-principale');
+  const o = nav.classList.toggle('open', ouvrir);
+  document.getElementById('nav-plus').setAttribute('aria-expanded', o ? 'true' : 'false');
+}
+document.addEventListener('click', e => { if (!e.target.closest('#nav-plus')) basculerMenuPlus(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') basculerMenuPlus(false); });
+
+function activerSousOngletVods(sub) {
+  if (!['suivi', 'scan', 'ignorees', 'historique'].includes(sub)) sub = 'suivi';
+  document.querySelectorAll('.vod-sub-btn').forEach(b => b.classList.toggle('primary', b.dataset.vodSub === sub));
+  document.querySelectorAll('.vod-pane').forEach(p => { p.style.display = p.id === `vod-pane-${sub}` ? '' : 'none'; });
+  try { sessionStorage.setItem('orch_vod_sub', sub); } catch (_) {}
+}
+try { activerSousOngletVods(sessionStorage.getItem('orch_vod_sub') || 'suivi'); } catch (_) {}
+
+document.querySelectorAll('.tab-btn[data-tab]').forEach(btn => {
   btn.addEventListener('click', () => activerOnglet(btn.dataset.tab, true));
 });
 
@@ -1703,11 +1890,14 @@ async function rafraichirStatut() {
   try {
     const s = await api('/api/status');
     STATE.status = s;
+    STATE.horsLigne = false;
     rendreDashboard(s);
     if (STATE.activeJobId) rafraichirJobActif();
   } catch (e) {
     document.getElementById('hdr-dot').className = 'dot offline';
     document.getElementById('hdr-mode').textContent = t('status.disconnected');
+    STATE.horsLigne = true;
+    rendreAlertes();
   }
 }
 
@@ -1728,12 +1918,6 @@ function plKindLabel(kind) {
     case 'manual_ocr': return t('pipeline.kind_manual_ocr');
     default: return kind || '';
   }
-}
-
-function plKindBadgeClass(kind) {
-  if (kind === 'live_fallback') return 'warn';
-  if (kind === 'live_clean_vod' || kind === 'catchup') return 'info';
-  return 'unlisted';
 }
 
 function plStatusLabel(st) {
@@ -1813,137 +1997,165 @@ function rendrePipelineStepsHtml(job, waitingBySid) {
   }).join('') + `</div>`;
 }
 
-function rendrePipelineProgressHtml(job) {
-  const steps = Array.isArray(job.steps) ? job.steps : [];
-  const activeStep = steps.find(s => s.status === 'active');
-  if (!activeStep || !activeStep.progress) return '';
-  const p = activeStep.progress;
-  const hasPct = p.percent !== null && p.percent !== undefined && !p.indeterminate && Number.isFinite(Number(p.percent));
-
-  if (hasPct) {
-    const pctNum = Math.min(100, Math.max(0, Number(p.percent)));
-    const fillCls = activeStep.key === 'youtube_upload' ? 'progress-fill green' : 'progress-fill';
-    const leftParts = [`<strong>${pctNum.toFixed(1)}%</strong>`];
-    if (p.speed) leftParts.push(esc(p.speed));
-    if (p.downloaded_bytes !== null && p.downloaded_bytes !== undefined) {
-      const dlTxt = fmtBytes(p.downloaded_bytes);
-      const totTxt = (p.total_bytes !== null && p.total_bytes !== undefined) ? fmtBytes(p.total_bytes) : '';
-      leftParts.push(esc(totTxt ? `${dlTxt} / ${totTxt}` : dlTxt));
-    }
-    const rightParts = [];
-    if (p.eta_sec !== null && p.eta_sec !== undefined) {
-      rightParts.push(esc(t('pipeline.eta', { duration: fmtDur(p.eta_sec) })));
-    } else if (activeStep.duration_sec !== null && activeStep.duration_sec !== undefined) {
-      rightParts.push(esc(t('pipeline.elapsed', { duration: fmtStepDur(activeStep.duration_sec) })));
-    }
-    return `<div class="pl-prog">
-      <div class="progress-bar"><div class="${fillCls}" style="width:${pctNum}%"></div></div>
-      <div class="pl-prog-metrics">
-        <span>${leftParts.join(' · ')}</span>
-        <span class="muted">${rightParts.join(' · ')}</span>
-      </div>
-    </div>`;
-  }
-
-  // Indeterminate telemetry (written bytes / speed / elapsed, never a fake 0% bar)
-  const parts = [];
-  if (p.downloaded_bytes !== null && p.downloaded_bytes !== undefined && Number(p.downloaded_bytes) > 0) {
-    parts.push(t('pipeline.written', { size: fmtBytes(p.downloaded_bytes) }));
-  } else {
-    parts.push(t('pipeline.in_progress_no_pct'));
-  }
-  if (p.speed) parts.push(p.speed);
-  const elapsedTxt = (activeStep.duration_sec !== null && activeStep.duration_sec !== undefined)
-    ? t('pipeline.elapsed', { duration: fmtStepDur(activeStep.duration_sec) })
-    : '';
-  return `<div class="pl-prog">
-    <div class="pl-indet">
-      <span class="pl-indet-left"><span class="pl-indet-dot" aria-hidden="true"></span><span>${esc(parts.join(' · '))}</span></span>
-      ${elapsedTxt ? `<span class="kpi-sub num">${esc(elapsedTxt)}</span>` : ''}
-    </div>
-  </div>`;
+// Replaces a block only when its content changed, never under a pressed or working button, and keeps keyboard focus
+let _pointeurBas = false;
+document.addEventListener('pointerdown', () => { _pointeurBas = true; }, true);
+['pointerup', 'pointercancel'].forEach(ev => document.addEventListener(ev, () => setTimeout(() => { _pointeurBas = false; }, 60), true));
+function majHtml(box, html) {
+  if (!box || box._html === html) return;
+  if (box._html !== undefined && ((_pointeurBas && box.matches(':hover')) || box.querySelector('.btn.is-loading'))) return;
+  const foc = box.contains(document.activeElement) ? document.activeElement.getAttribute('data-foc') : null;
+  box._html = html;
+  box.innerHTML = html;
+  if (foc) box.querySelector(`[data-foc="${CSS.escape(foc)}"]`)?.focus({ preventScroll: true });
+}
+function tn(base, n, params={}) {
+  const un = I18N.getLang() === 'fr' ? n < 2 : n === 1;
+  return t(`${base}_${un ? 'one' : 'many'}`, { count: n, ...params });
+}
+function fmtHeure(ts) {
+  return new Date(ts * 1000).toLocaleTimeString(I18N.getLang(), { hour: '2-digit', minute: '2-digit' });
+}
+function fmtDateCourte(d) {
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString(I18N.getLang(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
+function fmtDurCourte(sec) {
+  const n = Math.max(0, Math.floor(Number(sec) || 0));
+  if (n < 60) return `${n} s`;
+  const h = Math.floor(n / 3600), m = Math.floor((n % 3600) / 60);
+  return h ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`;
+}
+// "20261229_2100_chzzk_Name.mp4" -> readable parts (null when the name follows another pattern)
+function lireNomFichier(f) {
+  const m = /^(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})\d*_(chzzk|twitch)_(.+)\.\w+$/i.exec(String(f || ''));
+  if (!m) return null;
+  return { nom: m[7].replace(/_/g, ' '), ptf: m[6].toLowerCase(), date: fmtDateCourte(new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5])) };
+}
+function htmlFichier(f) {
+  const p = lireNomFichier(f);
+  return p
+    ? `<div class="l-titre" title="${esc(f)}">${esc(p.nom)} <span class="badge ${esc(p.ptf)}">${esc(p.ptf)}</span></div>`
+    : `<div class="l-titre" title="${esc(f)}">${esc(f)}</div>`;
 }
 
 function togglePipelineJob(jobId) {
   if (!jobId) return;
-  if (STATE.expandedPipelineJobs.has(jobId)) {
-    STATE.expandedPipelineJobs.delete(jobId);
-  } else {
-    STATE.expandedPipelineJobs.add(jobId);
-  }
+  if (STATE.expandedPipelineJobs.has(jobId)) STATE.expandedPipelineJobs.delete(jobId);
+  else STATE.expandedPipelineJobs.add(jobId);
   rendrePipeline(STATE.pipeline, STATE.status);
+}
+
+function htmlBoutonsRec(cle) {
+  return `<button class="btn sm" data-foc="log-${esc(cle)}" onclick="voirLogRec(${escJs(cle)}, this)">${esc(t('actions.view_log'))}</button>
+    <button class="btn danger sm" data-foc="stop-${esc(cle)}" onclick="arreterRec(${escJs(cle)}, this)">${esc(t('actions.stop'))}</button>`;
+}
+function detailRec(m) {
+  let debit = Number(m.debit_mbps || 0);
+  if (debit <= 0 && m.duree_ecoulee_sec >= 5 && m.taille_mo > 0) debit = (m.taille_mo * 8.388608) / m.duree_ecoulee_sec;
+  return [fmtSizeMb(m.taille_mo), debit > 0 ? `${debit.toFixed(1)} ${t('common.unit_mbps')}` : '', m.outil || ''].filter(Boolean).join(' · ');
+}
+
+function htmlActivite(job, waitingBySid, recs) {
+  const nom = job.streamer || job.cle_unique || job.title || job.id;
+  const steps = (Array.isArray(job.steps) ? job.steps : []).filter(st => st.status !== 'skipped' && st.key !== 'done');
+  const idx = steps.findIndex(st => st.status === 'active' || st.status === 'error');
+  const cur = idx >= 0 ? steps[idx] : null;
+  const p = (cur && cur.progress) || {};
+  const pct = (p.percent !== null && p.percent !== undefined && !p.indeterminate && Number.isFinite(Number(p.percent)))
+    ? Math.min(100, Math.max(0, Number(p.percent))) : null;
+  const rec = cur && cur.key === 'recording' ? recs[job.cle_unique] : null;
+  const ouvert = STATE.expandedPipelineJobs.has(job.id);
+
+  const gauche = cur
+    ? `<span><strong>${esc(plStepLabel(cur.key))}</strong>${pct !== null ? ` · <strong>${pct.toFixed(0)} %</strong>` : ''} <span class="muted">· ${esc(t('pipeline.step_n', { n: idx + 1, total: steps.length }))}</span></span>`
+    : `<span><strong>${esc(plStatusLabel(job.status))}</strong></span>`;
+  let droite = [];
+  if (cur && cur.status === 'error') droite = [cur.detail];
+  else if (rec) droite = [detailRec(rec), fmtDurCourte(rec.duree_ecoulee_sec)];
+  else if (cur) {
+    if (p.downloaded_bytes > 0) droite.push(p.total_bytes ? `${fmtBytes(p.downloaded_bytes)} / ${fmtBytes(p.total_bytes)}` : fmtBytes(p.downloaded_bytes));
+    if (p.speed) droite.push(String(p.speed).replace('Mbps', t('common.unit_mbps')));
+    if (!droite.length && cur.detail) droite.push(cur.detail);
+    if (p.eta_sec !== null && p.eta_sec !== undefined) droite.push(t('pipeline.eta', { duration: fmtDurCourte(p.eta_sec) }));
+    else if (cur.duration_sec) droite.push(t('pipeline.elapsed', { duration: fmtDurCourte(cur.duration_sec) }));
+  }
+
+  const track = steps.map((st, i) => {
+    let cls = '', inner = '';
+    if (st.status === 'done') cls = 'done';
+    else if (st.status === 'error') cls = 'error';
+    else if (i === idx) {
+      if (st.key === 'recording') cls = 'rec';
+      else if (pct !== null) { cls = 'active'; inner = `<b style="width:${pct}%"></b>`; }
+      else cls = 'indet';
+    }
+    return `<i class="${cls}" title="${esc(plStepLabel(st.key))}">${inner}</i>`;
+  }).join('');
+
+  let btns = '';
+  if (rec) btns = htmlBoutonsRec(job.cle_unique);
+  else if (cur && cur.key === 'waiting_vod' && cur.status === 'active' && job.session_id) {
+    const w = waitingBySid.get(job.session_id);
+    const busy = Boolean(w && (w.en_traitement || w.verifier_maintenant));
+    btns = `<button type="button" class="btn sm" data-foc="vod-${esc(job.session_id)}" data-session-id="${esc(job.session_id)}" onclick="verifierVodMaintenant(this.dataset.sessionId, this)" ${busy ? 'disabled' : ''}>${esc(busy ? t('dashboard.postlive_checking') : t('actions.check_vod_now'))}</button>`;
+  }
+  btns += `<button type="button" class="btn ghost chev" data-foc="det-${esc(job.id)}" aria-expanded="${ouvert}" aria-label="${esc(t('pipeline.toggle_details'))}" title="${esc(t('pipeline.toggle_details'))}" onclick="togglePipelineJob(${escJs(job.id)})">${PL_STEP_SVG.chev}</button>`;
+
+  return `<div class="act">
+    <div class="act-head">
+      <div class="act-id"><strong>${esc(nom)}</strong> ${plPlatformBadge(job.plateforme)} <span class="kpi-sub">${esc(plKindLabel(job.kind))}</span></div>
+      <div class="act-btns">${btns}</div>
+    </div>
+    ${job.title && job.title !== nom ? `<div class="act-title" title="${esc(job.title)}">${esc(job.title)}</div>` : ''}
+    <div class="track" aria-hidden="true">${track}</div>
+    <div class="act-line">${gauche}<span class="${cur && cur.status === 'error' ? 'err' : 'muted'}">${esc(droite.filter(Boolean).join(' · '))}</span></div>
+    ${ouvert ? rendrePipelineStepsHtml(job, null) : ''}
+  </div>`;
 }
 
 function rendrePipeline(pipelineData, statusObj) {
   const box = document.getElementById('box-pipeline');
-  const sumEl = document.getElementById('pl-summary');
   if (!box) return;
-
-  const data = pipelineData || { active: [], recent: [] };
-  const active = Array.isArray(data.active) ? data.active : [];
+  const data = pipelineData || {};
+  const s = statusObj || {};
+  const recs = s.enregistrements_actifs || {};
+  const enFile = new Set((s.upload_queue || []).map(f => f.fichier));
   const recent = Array.isArray(data.recent) ? data.recent : [];
-
-  if (sumEl) {
-    sumEl.textContent = t('pipeline.summary', { active: active.length, recent: recent.length });
-  }
-
-  if (!active.length && !recent.length) {
-    box.innerHTML = `<div class="empty">${esc(t('pipeline.empty_all'))}</div>`;
-    return;
-  }
+  // A video that only waits for its turn is already listed in the upload queue
+  const active = (Array.isArray(data.active) ? data.active : []).filter(j => !(j.status === 'queued' && j.filename && enFile.has(j.filename)));
 
   const waitingBySid = new Map();
-  ((statusObj && statusObj.en_attente_vod) || []).forEach(w => {
-    if (w && w.session_id) waitingBySid.set(w.session_id, w);
-  });
+  (s.en_attente_vod || []).forEach(w => { if (w && w.session_id) waitingBySid.set(w.session_id, w); });
 
-  let html = '';
+  const couvertes = new Set(active.filter(j => (j.steps || []).some(st => st.key === 'recording' && st.status === 'active')).map(j => j.cle_unique));
+  const orphelins = Object.keys(recs).filter(cle => !couvertes.has(cle));
+  const html = orphelins.map(cle => {
+    const m = recs[cle];
+    return `<div class="act"><div class="act-head">
+        <div class="act-id"><strong>${esc(m.nom)}</strong> ${plPlatformBadge(m.plateforme)}</div><div class="act-btns">${htmlBoutonsRec(cle)}</div>
+      </div>
+      <div class="act-line"><strong>${esc(t('pipeline.step_recording'))}</strong><span class="muted">${esc(`${detailRec(m)} · ${fmtDurCourte(m.duree_ecoulee_sec)}`)}</span></div></div>`;
+  }).join('') + active.map(j => htmlActivite(j, waitingBySid, recs)).join('');
+  majHtml(box, html || `<div class="empty">${esc(t('pipeline.empty_active'))}</div>`);
 
-  if (active.length) {
-    html += `<div class="pl-subhead">${esc(t('pipeline.sec_active'))}</div>`;
-    html += active.map(job => {
-      const streamerName = job.streamer || job.cle_unique || job.title || job.id;
-      const showTitle = job.title && job.title !== streamerName;
-      const durTxt = fmtStepDur(job.duration_sec);
-      return `<div class="pl-job" data-job-id="${esc(job.id)}">
-        <div class="pl-job-head">
-          <div class="pl-job-id">
-            <strong>${esc(streamerName)}</strong>
-            ${plPlatformBadge(job.plateforme)}
-            <span class="badge ${plKindBadgeClass(job.kind)}">${esc(plKindLabel(job.kind))}</span>
-            <span class="badge ${plStatusBadgeClass(job.status)}">${esc(plStatusLabel(job.status))}</span>
-            ${showTitle ? `<span class="pl-job-title" title="${esc(job.title)}">${esc(job.title)}</span>` : ''}
-          </div>
-          <div class="pl-job-meta">
-            ${durTxt ? `<span>${esc(durTxt)}</span>` : ''}
-          </div>
-        </div>
-        ${rendrePipelineStepsHtml(job, waitingBySid)}
-        ${rendrePipelineProgressHtml(job)}
-      </div>`;
-    }).join('');
-  }
-
-  if (recent.length) {
-    html += `<div class="pl-subhead">${esc(t('pipeline.sec_recent'))}</div>`;
-    html += `<div class="pl-recent-list">` + recent.map(job => {
-      const isOpen = STATE.expandedPipelineJobs.has(job.id);
-      const streamerName = job.streamer || job.cle_unique || job.title || job.id;
-      const durTxt = fmtStepDur(job.duration_sec);
-      const endTimeTxt = job.ended_at
-        ? new Date(job.ended_at * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-        : '';
-      const ytLink = job.url_youtube
-        ? `<a href="${safeUrl(job.url_youtube)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${esc(job.video_id || 'YouTube')} ↗</a>`
-        : '';
-      return `<div class="pl-recent-item${isOpen ? ' open' : ''}" data-job-id="${esc(job.id)}">
-        <div class="pl-recent-row" role="button" tabindex="0" aria-expanded="${isOpen ? 'true' : 'false'}" aria-label="${esc(t('pipeline.toggle_details'))}" onclick="togglePipelineJob(${escJs(job.id)})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();togglePipelineJob(${escJs(job.id)});}">
+  const det = document.getElementById('pl-recents');
+  det.style.display = recent.length ? '' : 'none';
+  document.getElementById('pl-recents-titre').textContent = `${t('pipeline.sec_recent')} (${recent.length})`;
+  majHtml(document.getElementById('box-pipeline-recents'), `<div class="pl-recent-list">` + recent.map(job => {
+    const isOpen = STATE.expandedPipelineJobs.has(job.id);
+    const durTxt = job.duration_sec ? fmtDurCourte(job.duration_sec) : '';
+    const endTimeTxt = job.ended_at ? fmtDateCourte(new Date(job.ended_at * 1000)) : '';
+    const ytLink = job.url_youtube
+      ? `<a href="${safeUrl(job.url_youtube)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">YouTube ↗</a>`
+      : '';
+    return `<div class="pl-recent-item${isOpen ? ' open' : ''}" data-job-id="${esc(job.id)}">
+        <div class="pl-recent-row" role="button" tabindex="0" data-foc="rec-${esc(job.id)}" aria-expanded="${isOpen ? 'true' : 'false'}" onclick="togglePipelineJob(${escJs(job.id)})" onkeydown="if(event.target===this&amp;&amp;(event.key==='Enter'||event.key===' ')){event.preventDefault();togglePipelineJob(${escJs(job.id)});}">
           <span class="pl-recent-left">
             ${PL_STEP_SVG.chev}
-            <strong>${esc(streamerName)}</strong>
+            <strong>${esc(job.streamer || job.cle_unique || job.title || job.id)}</strong>
             ${plPlatformBadge(job.plateforme)}
-            <span class="badge ${plKindBadgeClass(job.kind)}">${esc(plKindLabel(job.kind))}</span>
-            <span class="badge ${plStatusBadgeClass(job.status)}">${esc(plStatusLabel(job.status))}</span>
+            <span class="kpi-sub">${esc(plKindLabel(job.kind))}</span>
+            ${job.status === 'done' ? '' : `<span class="badge ${plStatusBadgeClass(job.status)}">${esc(plStatusLabel(job.status))}</span>`}
           </span>
           <span class="pl-recent-right">
             ${ytLink}
@@ -1953,10 +2165,82 @@ function rendrePipeline(pipelineData, statusObj) {
         </div>
         ${isOpen ? `<div class="pl-recent-body">${rendrePipelineStepsHtml(job, null)}</div>` : ''}
       </div>`;
-    }).join('') + `</div>`;
-  }
+  }).join('') + `</div>`);
+}
 
-  box.innerHTML = html;
+// Everything that needs attention, in one place; the page headline follows the most serious item
+function listerAlertes(s) {
+  const al = [];
+  const btn = (key, js) => `<button type="button" class="btn sm" data-foc="${esc(key)}" onclick="${js}">${esc(t(key))}</button>`;
+  if (STATE.horsLigne) al.push({ n: 'err', titre: t('dashboard.al_offline'), txt: t('dashboard.al_offline_body') });
+  const q = s.quota_youtube || {};
+  if (q.bloque) {
+    al.push({
+      n: 'err', titre: t('dashboard.al_quota', { time: fmtHeure(q.quota_bloque_jusqua) }),
+      txt: q.type_blocage === 'upload_limit' ? t('dashboard.al_quota_uploads') : t('dashboard.al_quota_units'),
+      btn: btn('actions.lift_quota_block', 'resetQuotaBlock(this)'),
+    });
+  }
+  const libre = Number(s.espace_disque?.libre_go);
+  if (Number.isFinite(libre) && libre < 30) {
+    al.push({ n: libre < 20 ? 'err' : 'warn', titre: t('dashboard.al_disk', { free: libre }), txt: t('dashboard.al_disk_body') });
+  }
+  const auth = (s.auth_sante?.items || []).filter(it =>
+    it.statut !== 'ok' || it.cookie_niveau === 'soon' || it.cookie_niveau === 'expired' || it.sonde?.resultat === 'invalid');
+  if (auth.length) {
+    const grave = auth.some(it => it.statut === 'err' || it.cookie_niveau === 'expired' || it.sonde?.resultat === 'invalid');
+    const noms = auth.map(it => {
+      const k = `health.auth_names.${it.id}`;
+      return t(k) !== k ? t(k) : (it.fichier || it.nom);
+    });
+    al.push({
+      n: grave ? 'err' : 'warn', titre: t('dashboard.auth_alert_title'), txt: t('dashboard.auth_alert_body', { items: noms.join(', ') }),
+      btn: btn('dashboard.auth_alert_btn', "activerOnglet('health', true)"),
+    });
+  }
+  const nbEchecs = Object.keys(s.failed_retries || {}).length;
+  if (nbEchecs) al.push({ n: 'warn', titre: tn('dashboard.al_failed', nbEchecs), txt: t('dashboard.al_failed_body') });
+  if (s.uploads_en_pause) {
+    al.push({ n: 'warn', titre: t('actions.uploads_paused'), txt: t('dashboard.al_paused_body') });
+  }
+  if (s.mode_drain) {
+    al.push(s.drain_pret
+      ? { n: 'ok', titre: t('dashboard.drain_ready_title'), txt: t('dashboard.drain_ready_body') }
+      : { n: 'warn', titre: t('dashboard.drain_active_title'), txt: t('dashboard.drain_active_body') });
+  }
+  return al;
+}
+
+function rendreAlertes() {
+  const s = STATE.status || {};
+  const al = listerAlertes(s);
+  majHtml(document.getElementById('dash-alertes'), al.map(a =>
+    `<div class="alerte ${a.n}"><div><strong>${esc(a.titre)}</strong> <span>· ${esc(a.txt)}</span></div>${a.btn || ''}</div>`).join(''));
+  if (!STATE.status && !STATE.horsLigne) return;
+  const niveau = al.some(a => a.n === 'err') ? 'err' : (al.some(a => a.n === 'warn') ? 'warn' : '');
+  document.getElementById('dash-etat-ico').className = `etat-ico ${niveau}`;
+  document.getElementById('dash-etat').textContent = niveau === 'err'
+    ? t('dashboard.state_err') : (niveau === 'warn' ? t('dashboard.state_warn') : t('dashboard.state_ok'));
+}
+
+function rendreQuota(q) {
+  const barre = (id, pct, bloque) => {
+    const el = document.getElementById(id);
+    el.style.width = `${pct > 0 ? Math.max(1, Math.min(100, pct)) : 0}%`;
+    el.className = `progress-fill ${bloque || pct >= 90 ? 'red' : (pct >= 70 ? 'orange' : 'green')}`;
+  };
+  const faits = q.uploads_jour ?? 0, max = q.limite_uploads_jour ?? 100;
+  document.getElementById('kpi-q-val').textContent = t('dashboard.kpi_quota_uploads', { used: faits, limit: max });
+  barre('kpi-q-bar', (faits / Math.max(1, max)) * 100, q.bloque && q.type_blocage === 'upload_limit');
+  const pctU = q.pourcentage ?? 0;
+  const valU = document.getElementById('kpi-qu-val');
+  valU.textContent = `${Math.round(pctU)} %`;
+  valU.title = t('dashboard.quota_units', { units: q.unites_estimees ?? 0, limit: q.limite_journaliere ?? 10000 });
+  barre('kpi-qu-bar', pctU, q.bloque && q.type_blocage !== 'upload_limit');
+  const reste = q.uploads_complets_restants;
+  const pied = [t('dashboard.quota_reset', { time: q.prochain_reset_ts ? fmtHeure(q.prochain_reset_ts) : '?' })];
+  if (!q.bloque && Number.isFinite(reste) && reste < 20) pied.unshift(tn('dashboard.quota_left', reste));
+  document.getElementById('kpi-q-sub').textContent = pied.join(' · ');
 }
 
 function rendreDashboard(s) {
@@ -1970,42 +2254,22 @@ function rendreDashboard(s) {
       ? t('status.aria_active_recordings', { count: recKeys.length })
       : (s.mode_daemon ? t('status.aria_orchestrator_active') : t('status.aria_read_only'))
   );
-  document.getElementById('hdr-mode').textContent = s.mode_daemon ? t('status.active') : t('status.read_only');
+  document.getElementById('hdr-mode').textContent = !s.mode_daemon
+    ? t('status.read_only')
+    : (recKeys.length ? tn('dashboard.n_lives', recKeys.length) : t('status.active'));
 
-  const btnPause = document.getElementById('btn-pause-uploads');
-  if (btnPause && !_activeFeedbackBtns.has(btnPause)) {
-    btnPause.textContent = s.uploads_en_pause ? t('actions.uploads_paused') : t('actions.uploads_active');
-    btnPause.className = s.uploads_en_pause ? 'btn warn' : 'btn success';
-  }
+  majBoutonsControle(s);
+  rendreAlertes();
 
-  const btnDrain = document.getElementById('btn-drain-mode');
-  const drainBanner = document.getElementById('dash-drain-banner');
-  if (btnDrain && !_activeFeedbackBtns.has(btnDrain)) {
-    if (s.mode_drain && s.drain_pret) {
-      btnDrain.textContent = t('actions.drain_ready');
-      btnDrain.className = 'btn success';
-    } else if (s.mode_drain) {
-      btnDrain.textContent = t('actions.drain_active');
-      btnDrain.className = 'btn warn';
-    } else {
-      btnDrain.textContent = t('actions.drain_mode');
-      btnDrain.className = 'btn';
-    }
-  }
-  if (drainBanner) {
-    if (s.mode_drain && s.drain_pret) {
-      drainBanner.style.display = 'block';
-      drainBanner.style.borderColor = 'rgba(46,204,113,.5)';
-      drainBanner.innerHTML = `<strong>${esc(t('dashboard.drain_ready_title'))}</strong> · ${esc(t('dashboard.drain_ready_body'))}`;
-    } else if (s.mode_drain) {
-      drainBanner.style.display = 'block';
-      drainBanner.style.borderColor = 'rgba(243,156,18,.5)';
-      drainBanner.innerHTML = `<strong>${esc(t('dashboard.drain_active_title'))}</strong> · ${esc(t('dashboard.drain_active_body'))}`;
-    } else {
-      drainBanner.style.display = 'none';
-    }
-  }
-  rendreBandeauAuthDashboard(s.auth_sante);
+  const up = s.upload_actif;
+  const qFiles = s.upload_queue || [];
+  const attente = s.en_attente_vod || [];
+  document.getElementById('dash-resume').textContent = [
+    recKeys.length ? tn('dashboard.n_lives_rec', recKeys.length) : t('dashboard.no_live'),
+    up ? t('dashboard.one_upload') : '',
+    qFiles.length ? tn('dashboard.n_queue', qFiles.length) : '',
+    attente.length ? tn('dashboard.n_waiting', attente.length) : '',
+  ].filter(Boolean).join(' · ');
 
   const feux = s.feux_rouges || [];
   document.getElementById('dash-feux').textContent = feux.length
@@ -2026,253 +2290,110 @@ function rendreDashboard(s) {
 
   rendreMapsSansKo(s.maps_sans_ko || []);
   majStatutDiscordEtCatchup(s);
-
-  // KPI 1: Recordings
-  document.getElementById('kpi-rec-val').textContent = t('dashboard.kpi_recordings_val', { count: recKeys.length });
-  document.getElementById('kpi-rec-sub').textContent = recKeys.length ? recKeys.join(', ') : '';
-
-  // KPI 2: YouTube upload (concise on Dashboard; detailed OCR progress in OCR Control tab)
-  const up = s.upload_actif;
-  const upBar = document.getElementById('kpi-up-bar');
-  const qLen = (s.upload_queue || []).length;
-  if (up) {
-    if (up.phase === 'ocr') {
-      document.getElementById('kpi-up-val').textContent = t('dashboard.kpi_upload_ocr_pct', { pct: (up.ocr_pct || 0).toFixed(0) });
-      upBar.style.width = `${Math.min(100, up.ocr_pct || 0)}%`;
-      upBar.className = 'progress-fill';
-      document.getElementById('kpi-up-sub').innerHTML = `${esc(up.titre)} · <a href="#ocr" onclick="event.preventDefault();activerOnglet('ocr',true)">${esc(t('dashboard.kpi_upload_ocr_details'))}</a>`;
-    } else if (up.phase === 'upload') {
-      document.getElementById('kpi-up-val').textContent = t('dashboard.kpi_upload_pct', { pct: (up.upload_pct || 0).toFixed(1) });
-      upBar.style.width = `${Math.min(100, up.upload_pct || 0)}%`;
-      upBar.className = 'progress-fill green';
-      document.getElementById('kpi-up-sub').textContent = `${up.titre} · ${up.upload_mbps ? up.upload_mbps + ' ' + t('common.unit_mbps') + ' · ' : ''}ETA ${up.upload_eta || '?'}`;
-    } else {
-      document.getElementById('kpi-up-val').textContent = t('status.preparing');
-      upBar.style.width = '10%';
-      upBar.className = 'progress-fill';
-      document.getElementById('kpi-up-sub').textContent = up.titre || '';
-    }
-  } else {
-    document.getElementById('kpi-up-val').textContent = s.uploads_en_pause ? t('status.paused') : t('status.idle');
-    upBar.style.width = '0%';
-    document.getElementById('kpi-up-sub').textContent = qLen > 0
-      ? t('dashboard.kpi_upload_queue_count', { count: qLen })
-      : t('dashboard.kpi_upload_queue_empty');
-  }
   rendrePipelineOcr(s);
+  rendreQuota(s.quota_youtube || {});
 
-  // KPI 3: YouTube quota
-  const q = s.quota_youtube || {};
-  const qPct = Math.max(q.pourcentage || 0, q.pourcentage_uploads || 0);
-  document.getElementById('kpi-q-val').textContent = t('dashboard.kpi_quota_uploads', {
-    used: q.uploads_jour ?? 0,
-    limit: q.limite_uploads_jour ?? 100,
-  });
-  const qBar = document.getElementById('kpi-q-bar');
-  if (qBar) {
-    qBar.style.width = `${Math.min(100, qPct)}%`;
-    qBar.className = `progress-fill ${q.bloque || qPct >= 90 ? 'red' : (qPct >= 70 ? 'orange' : 'green')}`;
-  }
-  document.getElementById('kpi-q-sub').textContent = t('dashboard.kpi_quota_sub', {
-    remaining: q.uploads_complets_restants ?? 0,
-    units: q.unites_estimees ?? 0,
-    limit: q.limite_journaliere ?? 10000,
-    duration: fmtDur(q.reset_dans_sec),
-  });
-  document.getElementById('kpi-q-actions').innerHTML = q.bloque
-    ? `<span class="badge err">${esc(t('dashboard.kpi_quota_blocked', { reason: q.type_blocage }))}</span> <button class="btn sm" onclick="resetQuotaBlock(this)">${esc(t('actions.lift_quota_block'))}</button>`
-    : '';
-
-  // KPI 4: Disk
-  const d = s.espace_disque || {};
-  document.getElementById('kpi-disk-val').textContent = t('dashboard.kpi_disk_free', { free: d.libre_go ?? '?' });
-  const dBar = document.getElementById('kpi-disk-bar');
-  if (dBar) {
-    dBar.style.width = `${Math.min(100, d.pct_utilise || 0)}%`;
-    dBar.className = `progress-fill ${(d.libre_go || 999) < 20 ? 'red' : ((d.libre_go || 999) < 50 ? 'orange' : 'green')}`;
-  }
-  document.getElementById('kpi-disk-sub').textContent = t('dashboard.kpi_disk_sub', {
-    used: d.utilise_go ?? '?',
-    total: d.total_go ?? '?',
-    pct: d.pct_utilise ?? 0,
-  });
-
-  // Active recordings table (fixed columns + smoothed bitrate, preserves horizontal scroll)
-  const boxRec = document.getElementById('box-recordings');
-  if (!recKeys.length) {
-    boxRec.innerHTML = `<div class="empty">${esc(t('dashboard.empty_recordings'))}</div>`;
-  } else {
-    const recSig = recKeys.join('\u0001');
-    const existingWrap = boxRec.querySelector('.table-wrap');
-    const existingTbody = existingWrap ? existingWrap.querySelector('tbody[data-keys]') : null;
-    const calcDebit = (m) => {
-      let debitVal = Number(m.debit_mbps || 0);
-      if (debitVal <= 0 && m.duree_ecoulee_sec >= 5 && m.taille_mo > 0) {
-        debitVal = (m.taille_mo * 8.388608) / m.duree_ecoulee_sec;
-      }
-      return debitVal > 0 ? `${debitVal.toFixed(2)} ${t('common.unit_mbps')}` : '—';
-    };
-    if (existingTbody && existingTbody.dataset.keys === recSig) {
-      recKeys.forEach(cle => {
-        const m = recs[cle];
-        const tr = existingTbody.querySelector(`tr[data-key="${CSS.escape(cle)}"]`);
-        if (!tr) return;
-        const cOutil = tr.querySelector('[data-col="outil"]');
-        const cDuree = tr.querySelector('[data-col="duree"]');
-        const cTaille = tr.querySelector('[data-col="taille"]');
-        const cDebit = tr.querySelector('[data-col="debit"]');
-        if (cOutil) cOutil.textContent = m.outil || '?';
-        if (cDuree) cDuree.textContent = fmtDur(m.duree_ecoulee_sec);
-        if (cTaille) cTaille.textContent = fmtSizeMb(m.taille_mo);
-        if (cDebit) cDebit.textContent = calcDebit(m);
-      });
-    } else {
-      const prevScrollLeft = existingWrap ? existingWrap.scrollLeft : 0;
-      boxRec.innerHTML = `<div class="table-wrap"><table class="rec-table"><colgroup>
-          <col style="width:22%;"><col style="width:14%;"><col style="width:14%;"><col style="width:14%;"><col style="width:16%;"><col style="width:20%;">
-        </colgroup><thead><tr><th>${esc(t('dashboard.col_channel'))}</th><th>${esc(t('dashboard.col_tool'))}</th><th>${esc(t('dashboard.col_duration'))}</th><th>${esc(t('dashboard.col_size'))}</th><th>${esc(t('dashboard.col_bitrate'))}</th><th>${esc(t('dashboard.col_actions'))}</th></tr></thead><tbody data-keys="${esc(recSig)}">` +
-        recKeys.map(cle => {
-          const m = recs[cle];
-          return `<tr data-key="${esc(cle)}">
-            <td><strong>${esc(m.nom)}</strong> <span class="badge ${esc(m.plateforme)}">${esc(m.plateforme)}</span></td>
-            <td data-col="outil">${esc(m.outil || '?')}</td>
-            <td class="num" data-col="duree">${fmtDur(m.duree_ecoulee_sec)}</td>
-            <td class="num" data-col="taille">${fmtSizeMb(m.taille_mo)}</td>
-            <td class="num" data-col="debit">${calcDebit(m)}</td>
-            <td style="white-space:nowrap;">
-              <button class="btn sm" onclick="voirLogRec(${escJs(cle)}, this)">${esc(t('actions.view_log'))}</button>
-              <button class="btn danger sm" onclick="arreterRec(${escJs(cle)}, this)">${esc(t('actions.stop'))}</button>
-            </td>
-          </tr>`;
-        }).join('') + '</tbody></table></div>';
-      const newWrap = boxRec.querySelector('.table-wrap');
-      if (newWrap && prevScrollLeft > 0) newWrap.scrollLeft = prevScrollLeft;
-    }
-  }
-
-  // Activity Pipeline / Timeline (replaces isolated Active downloads card)
-  if (s.pipeline_jobs) {
-    STATE.pipeline = s.pipeline_jobs;
-  }
+  if (s.pipeline_jobs) STATE.pipeline = s.pipeline_jobs;
   rendrePipeline(STATE.pipeline, s);
 
-  // Upload queue (preserves horizontal scroll)
-  const qFiles = s.upload_queue || [];
-  document.getElementById('cnt-queue').textContent = qFiles.length;
-  const boxQ = document.getElementById('box-queue');
-  if (!qFiles.length) {
-    boxQ.innerHTML = `<div class="empty">${esc(t('dashboard.empty_queue'))}</div>`;
-  } else {
-    const qSig = qFiles.map(f => f.fichier).join('\u0001');
-    const qWrap = boxQ.querySelector('.table-wrap');
-    const qTbody = qWrap ? qWrap.querySelector('tbody[data-keys]') : null;
-    if (qTbody && qTbody.dataset.keys === qSig) {
-      qFiles.forEach(f => {
-        const tr = qTbody.querySelector(`tr[data-key="${CSS.escape(f.fichier)}"]`);
-        if (!tr) return;
-        const cTaille = tr.querySelector('[data-col="taille"]');
-        const cOcr = tr.querySelector('[data-col="ocr"] .badge');
-        if (cTaille) cTaille.textContent = fmtSizeMb(f.taille_mo);
-        if (cOcr) {
-          cOcr.className = f.a_cache_chapitres ? 'badge public' : 'badge unlisted';
-          cOcr.textContent = f.a_cache_chapitres ? t('dashboard.ocr_cached') : t('dashboard.ocr_pending');
-        }
-      });
-    } else {
-      const prevScrollLeft = qWrap ? qWrap.scrollLeft : 0;
-      boxQ.innerHTML = `<div class="table-wrap"><table><thead><tr><th>${esc(t('dashboard.col_file'))}</th><th>${esc(t('dashboard.col_size'))}</th><th>${esc(t('dashboard.col_ocr'))}</th></tr></thead><tbody data-keys="${esc(qSig)}">` +
-        qFiles.map(f => `<tr data-key="${esc(f.fichier)}">
-          <td>${esc(f.fichier)}</td>
-          <td class="num" data-col="taille">${fmtSizeMb(f.taille_mo)}</td>
-          <td data-col="ocr">${f.a_cache_chapitres ? `<span class="badge public">${esc(t('dashboard.ocr_cached'))}</span>` : `<span class="badge unlisted">${esc(t('dashboard.ocr_pending'))}</span>`}</td>
-        </tr>`).join('') + '</tbody></table></div>';
-      const newWrap = boxQ.querySelector('.table-wrap');
-      if (newWrap && prevScrollLeft > 0) newWrap.scrollLeft = prevScrollLeft;
-    }
+  // Current upload + queue
+  const etatUp = document.getElementById('up-etat');
+  etatUp.className = s.uploads_en_pause ? 'badge warn' : 'badge public';
+  etatUp.textContent = s.uploads_en_pause ? t('actions.uploads_paused') : t('actions.uploads_active');
+  const bloc = document.getElementById('up-cours');
+  bloc.style.display = up ? '' : 'none';
+  if (up) {
+    const ocr = up.phase === 'ocr', envoi = up.phase === 'upload';
+    const pct = Math.min(100, Number((ocr ? up.ocr_pct : (envoi ? up.upload_pct : 0)) || 0));
+    document.getElementById('kpi-up-val').textContent = ocr ? t('pipeline.step_ocr_chapters') : (envoi ? t('pipeline.step_youtube_upload') : t('status.preparing'));
+    document.getElementById('kpi-up-pct').textContent = (ocr || envoi) ? `${pct.toFixed(0)} %` : '';
+    const upBar = document.getElementById('kpi-up-bar');
+    upBar.style.width = `${pct}%`;
+    upBar.className = envoi ? 'progress-fill green' : 'progress-fill';
+    const infos = envoi ? [up.upload_mbps ? `${up.upload_mbps} ${t('common.unit_mbps')}` : '', up.upload_eta ? t('pipeline.eta', { duration: up.upload_eta }) : ''].filter(Boolean).join(' · ') : '';
+    majHtml(document.getElementById('kpi-up-sub'),
+      `<div class="l-titre" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(up.titre)}">${esc(up.titre)}</div>${esc(infos)}`
+      + (ocr ? `<a href="#ocr" onclick="event.preventDefault();activerOnglet('ocr',true)">${esc(t('dashboard.kpi_upload_ocr_details'))}</a>` : ''));
   }
+  const reste = qFiles.filter(f => !up || f.fichier !== up.fichier);
+  document.getElementById('cnt-queue').textContent = reste.length;
+  majHtml(document.getElementById('box-queue'), reste.length
+    ? `<ul class="liste">` + reste.map(f => {
+        const p = lireNomFichier(f.fichier);
+        return `<li><div class="l-txt">${htmlFichier(f.fichier)}<div class="kpi-sub num">${esc([p ? p.date : '', fmtSizeMb(f.taille_mo)].filter(Boolean).join(' · '))}</div></div>
+          <span class="badge ${f.a_cache_chapitres ? 'public' : 'unlisted'}">${esc(f.a_cache_chapitres ? t('dashboard.ocr_cached') : t('dashboard.ocr_pending'))}</span></li>`;
+      }).join('') + `</ul>`
+    : `<div class="empty">${esc(t('dashboard.empty_queue'))}</div>`);
 
-  // Post-Live waiting room & Failed retries
-  const att = s.en_attente_vod || [];
-  document.getElementById('box-postlive').innerHTML = att.length
-    ? `<strong>${esc(t('dashboard.postlive_waiting_header', { count: att.length }))}</strong><ul style="margin:8px 0 0 0;padding:0;list-style:none;">` +
-      att.map(x => {
-        const busy = Boolean(x.en_traitement || x.verifier_maintenant);
-        const sid = x.session_id || '';
-        return `<li style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid var(--border);">
-          <span>${esc(x.cle_unique)} <span class="kpi-sub">(${esc(x.prefixe_date)})</span>${busy ? ` <span class="badge unlisted">${esc(t('dashboard.postlive_checking'))}</span>` : ''}</span>
-          ${sid ? `<button type="button" class="btn sm" data-session-id="${esc(sid)}" onclick="verifierVodMaintenant(this.dataset.sessionId, this)" ${busy ? 'disabled' : ''}>${esc(busy ? t('dashboard.postlive_checking') : t('actions.check_vod_now'))}</button>` : ''}
-        </li>`;
-      }).join('') + '</ul>'
-    : `<div class="empty">${esc(t('dashboard.empty_postlive'))}</div>`;
+  // Disk
+  const d = s.espace_disque || {};
+  document.getElementById('kpi-disk-val').textContent = t('dashboard.kpi_disk_free', { free: Number.isFinite(d.libre_go) ? Math.round(d.libre_go) : '?' });
+  const dBar = document.getElementById('kpi-disk-bar');
+  const libre = d.libre_go ?? 999;
+  dBar.style.width = `${Math.min(100, d.pct_utilise || 0)}%`;
+  dBar.className = `progress-fill ${libre < 20 ? 'red' : (libre < 50 ? 'orange' : 'green')}`;
+  document.getElementById('kpi-disk-sub').textContent = t('dashboard.kpi_disk_sub', {
+    used: Number.isFinite(d.utilise_go) ? Math.round(d.utilise_go) : '?',
+    total: Number.isFinite(d.total_go) ? Math.round(d.total_go) : '?',
+    pct: Math.round(d.pct_utilise ?? 0),
+  });
 
+  // Failed uploads + finished lives that have no row in the activity list
   const fails = s.failed_retries || {};
   const failKeys = Object.keys(fails);
-  document.getElementById('cnt-failed').textContent = failKeys.length;
-  const boxFailed = document.getElementById('box-failed');
-  if (!failKeys.length) {
-    boxFailed.innerHTML = `<div class="empty">${esc(t('dashboard.empty_failed'))}</div>`;
-  } else {
-    const fSig = failKeys.join('\u0001');
-    const fWrap = boxFailed.querySelector('.table-wrap');
-    const fTbody = fWrap ? fWrap.querySelector('tbody[data-keys]') : null;
-    if (fTbody && fTbody.dataset.keys === fSig) {
-      failKeys.forEach(fn => {
-        const m = fails[fn];
-        const nextStr = m.prochain_essai ? new Date(m.prochain_essai * 1000).toLocaleTimeString() : '—';
-        const tr = fTbody.querySelector(`tr[data-key="${CSS.escape(fn)}"]`);
-        if (!tr) return;
-        const cTent = tr.querySelector('[data-col="tentatives"]');
-        const cNext = tr.querySelector('[data-col="prochain"]');
-        if (cTent) cTent.textContent = String(m.tentatives || 0);
-        if (cNext) cNext.textContent = nextStr;
-      });
-    } else {
-      const prevScrollLeft = fWrap ? fWrap.scrollLeft : 0;
-      boxFailed.innerHTML = `<div class="table-wrap"><table><thead><tr><th>${esc(t('dashboard.col_failure'))}</th><th>${esc(t('dashboard.col_attempts'))}</th><th>${esc(t('dashboard.col_next_retry'))}</th><th></th></tr></thead><tbody data-keys="${esc(fSig)}">` +
-        failKeys.map(fn => {
-          const m = fails[fn];
-          const nextStr = m.prochain_essai ? new Date(m.prochain_essai * 1000).toLocaleTimeString() : '—';
-          return `<tr data-key="${esc(fn)}">
-            <td title="${esc(m.derniere_erreur || '')}">${esc(fn)} ${m.quota ? `<span class="badge warn">${esc(t('dashboard.badge_quota'))}</span>` : ''}</td>
-            <td class="num" data-col="tentatives">${m.tentatives || 0}</td>
-            <td class="num" data-col="prochain">${esc(nextStr)}</td>
-            <td><button class="btn sm primary" onclick="relancerFailed(${escJs(fn)}, this)">${esc(t('actions.retry'))}</button></td>
-          </tr>`;
-        }).join('') + '</tbody></table></div>';
-      const newWrap = boxFailed.querySelector('.table-wrap');
-      if (newWrap && prevScrollLeft > 0) newWrap.scrollLeft = prevScrollLeft;
-    }
-  }
+  const suivis = new Set((STATE.pipeline?.active || []).map(j => j.session_id).filter(Boolean));
+  const att = attente.filter(x => !suivis.has(x.session_id));
+  document.getElementById('card-suite').style.display = (failKeys.length || att.length) ? '' : 'none';
+  document.getElementById('cnt-failed').textContent = failKeys.length + att.length;
+  majHtml(document.getElementById('box-failed'), failKeys.length ? `<ul class="liste">` + failKeys.map(fn => {
+    const m = fails[fn];
+    const infos = [tn('dashboard.n_attempts', m.tentatives || 0), m.prochain_essai ? t('dashboard.next_retry_at', { time: fmtHeure(m.prochain_essai) }) : ''].filter(Boolean).join(' · ');
+    return `<li><div class="l-txt">${htmlFichier(fn)}<div class="kpi-sub">${esc(infos)}${m.quota ? ` <span class="badge warn">${esc(t('dashboard.badge_quota'))}</span>` : ''}</div>
+      ${m.derniere_erreur ? `<div class="kpi-sub" style="color:#ff8f84;overflow-wrap:anywhere;">${esc(String(m.derniere_erreur).slice(0, 160))}</div>` : ''}</div>
+      <button class="btn sm" data-foc="fail-${esc(fn)}" onclick="relancerFailed(${escJs(fn)}, this)">${esc(t('actions.retry'))}</button></li>`;
+  }).join('') + `</ul>` : '');
+  majHtml(document.getElementById('box-postlive'), att.length ? `<ul class="liste"${failKeys.length ? ' style="border-top:1px solid var(--border);margin-top:9px;padding-top:9px;"' : ''}>` + att.map(x => {
+    const busy = Boolean(x.en_traitement || x.verifier_maintenant);
+    const sid = x.session_id || '';
+    return `<li><div class="l-txt"><div class="l-titre">${esc(x.cle_unique)}</div><div class="kpi-sub">${esc(t('pipeline.step_waiting_vod'))}</div></div>
+      ${sid ? `<button type="button" class="btn sm" data-foc="att-${esc(sid)}" data-session-id="${esc(sid)}" onclick="verifierVodMaintenant(this.dataset.sessionId, this)" ${busy ? 'disabled' : ''}>${esc(busy ? t('dashboard.postlive_checking') : t('actions.check_vod_now'))}</button>` : ''}</li>`;
+  }).join('') + `</ul>` : '');
 
-  // Recent uploads (compact 5-row summary; preserves horizontal scroll)
+  // Recent uploads (5 latest)
   const recents = (s.derniers_uploads || []).slice().reverse().slice(0, 5);
-  const boxRecents = document.getElementById('box-recent');
-  if (!recents.length) {
-    boxRecents.innerHTML = `<div class="empty">${esc(t('dashboard.empty_recent'))}</div>`;
-  } else {
-    const rSig = recents.map(u => `${u.video_id || ''}:${u.fichier || ''}:${u.date || ''}:${u.chapitres_nb || 0}:${u.youtube_deleted ? 1 : 0}`).join('\u0001');
-    const rWrap = boxRecents.querySelector('.table-wrap');
-    const rTbody = rWrap ? rWrap.querySelector('tbody[data-keys]') : null;
-    if (!rTbody || rTbody.dataset.keys !== rSig) {
-      const prevScrollLeft = rWrap ? rWrap.scrollLeft : 0;
-      boxRecents.innerHTML = `<div class="table-wrap"><table><thead><tr><th>${esc(t('dashboard.col_date'))}</th><th>${esc(t('dashboard.col_title'))}</th><th>${esc(t('dashboard.col_type'))}</th><th>${esc(t('dashboard.col_chapters'))}</th><th>${esc(t('dashboard.col_link'))}</th><th></th></tr></thead><tbody data-keys="${esc(rSig)}">` +
-        recents.map(u => {
-          const linkHtml = u.youtube_deleted
-            ? `<span class="badge err">${esc(t('vods.upload_deleted_yt'))}</span>`
-            : (u.url_youtube ? `<a href="${safeUrl(u.url_youtube)}" target="_blank" rel="noopener">${esc(u.video_id)} ↗</a>` : '—');
-          const lbl = u.titre || u.fichier || u.video_id || '—';
-          return `<tr>
-          <td class="num">${esc((u.date || '').replace('T', ' '))}</td>
-          <td>${esc(u.titre)}</td>
-          <td>${rendreTypeEtSource(u.type_capture, u.source_dl, '')}</td>
-          <td class="num">${u.chapitres_nb || 0}</td>
-          <td>${linkHtml}</td>
-          <td><button class="btn danger sm" title="${esc(t('actions.remove_from_history'))}" onclick="supprimerEntreeCatalog(${esc(JSON.stringify(u.fichier || ''))}, ${esc(JSON.stringify(u.video_id || ''))}, ${esc(JSON.stringify(lbl))}, this)">${esc(t('common.remove'))}</button></td>
-        </tr>`;
-        }).join('') + '</tbody></table></div>';
-      const newWrap = boxRecents.querySelector('.table-wrap');
-      if (newWrap && prevScrollLeft > 0) newWrap.scrollLeft = prevScrollLeft;
-    }
+  majHtml(document.getElementById('box-recent'), recents.length ? `<ul class="liste">` + recents.map(u => {
+    const lbl = u.titre || u.fichier || u.video_id || '—';
+    const titre = (u.url_youtube && !u.youtube_deleted)
+      ? `<a href="${safeUrl(u.url_youtube)}" target="_blank" rel="noopener">${esc(lbl)} ↗</a>` : esc(lbl);
+    const infos = [
+      u.date ? fmtDateCourte(new Date(u.date)) : '',
+      libelleTypeCapture(u.type_capture),
+      u.source_dl || '',
+      u.chapitres_nb ? tn('dashboard.n_chapters', u.chapitres_nb) : '',
+    ].filter(Boolean).join(' · ');
+    return `<li><div class="l-txt"><div class="l-titre" title="${esc(lbl)}">${titre}</div>
+        <div class="kpi-sub">${esc(infos)}${u.youtube_deleted ? ` <span class="badge err">${esc(t('vods.upload_deleted_yt'))}</span>` : ''}</div></div>
+      <button class="btn ghost" data-foc="up-${esc(u.fichier || u.video_id)}" title="${esc(t('actions.remove_from_history'))}" aria-label="${esc(t('actions.remove_from_history'))}" onclick="supprimerEntreeCatalog(${esc(JSON.stringify(u.fichier || ''))}, ${esc(JSON.stringify(u.video_id || ''))}, ${esc(JSON.stringify(lbl))}, this)"><svg class="ico" aria-hidden="true"><use href="#i-suppr"/></svg></button></li>`;
+  }).join('') + `</ul>` : `<div class="empty">${esc(t('dashboard.empty_recent'))}</div>`);
+}
+
+function libelleTypeCapture(type) {
+  if (type === 'vod_propre') return t('vods.type_clean_vod');
+  if (type === 'vod_recuperee') return t('vods.type_recovered_vod');
+  if (type === 'recording') return t('vods.type_recording');
+  return '';
+}
+
+function majBoutonsControle(s) {
+  const btnPause = document.getElementById('btn-pause-uploads');
+  if (btnPause && !_activeFeedbackBtns.has(btnPause)) {
+    btnPause.textContent = s.uploads_en_pause ? t('actions.resume_uploads') : t('actions.pause_uploads');
+    btnPause.className = s.uploads_en_pause ? 'btn primary' : 'btn';
+  }
+  const btnDrain = document.getElementById('btn-drain-mode');
+  if (btnDrain && !_activeFeedbackBtns.has(btnDrain)) {
+    btnDrain.textContent = s.mode_drain ? t('actions.drain_active') : t('actions.drain_mode');
+    btnDrain.className = 'btn';
   }
 }
 
@@ -2339,8 +2460,8 @@ async function togglePauseUploads(btnEl) {
     const etatReel = Boolean(r.uploads_en_pause);
     if (STATE.status) STATE.status.uploads_en_pause = etatReel;
     if (btn) {
-      btn.textContent = etatReel ? t('actions.uploads_paused') : t('actions.uploads_active');
-      btn.className = etatReel ? 'btn warn' : 'btn success';
+      btn.textContent = etatReel ? t('actions.resume_uploads') : t('actions.pause_uploads');
+      btn.className = etatReel ? 'btn primary' : 'btn';
     }
     toast(etatReel ? t('toasts.uploads_paused') : t('toasts.uploads_resumed'));
     rafraichirStatut();
@@ -2353,16 +2474,8 @@ async function toggleModeDrain(btnEl) {
   return withButtonFeedback(btn, async () => {
     const r = await api('/api/actions/drain', { method: 'POST', body: JSON.stringify({ enabled }) });
     if (btn) {
-      if (r.mode_drain && r.drain_pret) {
-        btn.textContent = t('actions.drain_ready');
-        btn.className = 'btn success';
-      } else if (r.mode_drain) {
-        btn.textContent = t('actions.drain_active');
-        btn.className = 'btn warn';
-      } else {
-        btn.textContent = t('actions.drain_mode');
-        btn.className = 'btn';
-      }
+      btn.textContent = r.mode_drain ? t('actions.drain_active') : t('actions.drain_mode');
+      btn.className = 'btn';
     }
     if (r.mode_drain && r.drain_pret) toast(t('toasts.drain_ready'));
     else if (r.mode_drain) toast(t('toasts.drain_enabled'));
@@ -3188,7 +3301,7 @@ function rendreStreamers() {
         <span class="badge ${esc(s.plateforme)}">${esc(s.plateforme.toUpperCase())}</span>
       </div>
       <div class="tags-row">
-        <span class="badge ${s.visibilite_youtube === 'public' ? 'public' : 'unlisted'}">${esc(s.visibilite_youtube)}</span>
+        <span class="badge ${s.visibilite_youtube === 'public' ? 'public' : 'unlisted'}">${esc({ public: t('streamers.vis_public'), unlisted: t('streamers.vis_unlisted'), private: t('streamers.vis_private') }[s.visibilite_youtube] || s.visibilite_youtube)}</span>
         <span class="badge ${s.auto_upload ? 'info' : 'warn'}">${esc(t('streamers.badge_auto_upload', { state: s.auto_upload ? 'ON' : 'OFF' }))}</span>
         <span class="badge ${s.auto_chapters ? 'public' : 'unlisted'}">${esc(t('streamers.badge_ocr', { state: s.auto_chapters ? `${s.lang_ocr_chapitres} → ${s.format_chapitres}` : 'OFF' }))}</span>
         ${(s.playlist_ids || []).length ? `<span class="badge">${esc(t('streamers.badge_playlists', { count: s.playlist_ids.length }))}</span>` : ''}
@@ -3509,15 +3622,15 @@ function rendreTableCatchup() {
       ? `<button class="btn sm" onclick="basculerSkipVodIndex(${idxGlobal}, false, this)">${esc(t('actions.cancel_skip'))}</button>`
       : `<button class="btn warn sm" onclick="basculerSkipVodIndex(${idxGlobal}, true, this)">${esc(t('actions.skip'))}</button>`;
     return `<tr>
-      <td><input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleSelectVodCatchup('${esc(keySel)}', this.checked)"></td>
-      <td class="num">${esc(v.date_lisible || v.prefixe_date || '—')}</td>
-      <td><strong>${esc(v.nom_interne || v.streamer_nom)}</strong> <span class="badge ${esc(v.plateforme)}">${esc(v.plateforme)}</span></td>
-      <td><div>${esc(v.title || t('common.untitled'))}${catBadge}</div><div class="kpi-sub"><code>${esc(v.id)}</code>${bidInfo} · ${lien}</div></td>
+      <td class="c-tete"><input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleSelectVodCatchup(${escJs(keySel)}, this.checked)"></td>
+      <td class="num c-tete">${esc(v.date_lisible || v.prefixe_date || '—')}</td>
+      <td class="c-tete"><strong>${esc(v.nom_interne || v.streamer_nom)}</strong> <span class="badge ${esc(v.plateforme)}">${esc(v.plateforme)}</span></td>
+      <td class="c-titre"><div>${esc(v.title || t('common.untitled'))}${catBadge}</div><div class="kpi-sub"><code>${esc(v.id)}</code>${bidInfo} · ${lien}</div></td>
       <td>${rendreTypeEtSource(v.type_capture, v.source_dl || v.source_detail, v.source)}</td>
       <td class="num">${v.duration > 0 ? fmtDur(v.duration) : '—'}</td>
       <td>${badgeStatut}</td>
       <td>${rendreCelluleUploade(v)}</td>
-      <td>${btnSkip}</td>
+      <td class="c-act">${btnSkip}</td>
     </tr>`;
   }).join('') + '</tbody></table></div>';
 }
@@ -3584,12 +3697,12 @@ function rendreCatalogVods() {
     const titreAffiche = e.titre_original || e.titre_youtube || e.fichier || '—';
     const tailleTxt = e.taille_mo > 0 ? fmtSizeMb(e.taille_mo) : '';
     return `<tr>
-      <td class="num">${esc(fmtPref(e.prefixe_date))}</td>
-      <td><strong>${esc(e.streamer_nom || e.cle_unique || '—')}</strong> ${e.plateforme ? `<span class="badge ${esc(e.plateforme)}">${esc(e.plateforme)}</span>` : ''}</td>
-      <td><div>${esc(titreAffiche)}</div><div class="kpi-sub">${idsStr}${lienOrig}${tailleTxt ? ' · ' + esc(tailleTxt) : ''}</div></td>
+      <td class="num c-tete">${esc(fmtPref(e.prefixe_date))}</td>
+      <td class="c-tete"><strong>${esc(e.streamer_nom || e.cle_unique || '—')}</strong> ${e.plateforme ? `<span class="badge ${esc(e.plateforme)}">${esc(e.plateforme)}</span>` : ''}</td>
+      <td class="c-titre"><div>${esc(titreAffiche)}</div><div class="kpi-sub">${idsStr}${lienOrig}${tailleTxt ? ' · ' + esc(tailleTxt) : ''}</div></td>
       <td>${rendreTypeEtSource(e.type_capture, e.source_dl, '')}</td>
       <td>${rendreCelluleUploade(e)}</td>
-      <td><button class="btn danger sm" title="${esc(t('actions.remove_from_history'))}" onclick="supprimerEntreeCatalog(${esc(JSON.stringify(e.fichier || ''))}, ${esc(JSON.stringify(e.video_id || ''))}, ${esc(JSON.stringify(titreAffiche))}, this)">${esc(t('actions.remove_from_history'))}</button></td>
+      <td class="c-act"><button class="btn danger sm" title="${esc(t('actions.remove_from_history'))}" onclick="supprimerEntreeCatalog(${esc(JSON.stringify(e.fichier || ''))}, ${esc(JSON.stringify(e.video_id || ''))}, ${esc(JSON.stringify(titreAffiche))}, this)">${esc(t('common.remove'))}</button></td>
     </tr>`;
   }).join('') + '</tbody></table></div>';
 }
@@ -3710,7 +3823,7 @@ async function chargerHistoriqueVods(btnEl) {
       if (s === 'twitch_hidden') return `<span class="badge warn">${esc(t('vods.history_source_twitch_hidden'))}</span>`;
       return `<span class="badge unlisted">${esc(t('vods.badge_vod'))}</span>`;
     };
-    box.innerHTML = `<div class="table-wrap"><table><thead><tr><th style="width:64px;">#</th><th>${esc(t('vods.col_vod_id'))}</th><th>${esc(t('vods.col_source'))}</th><th></th></tr></thead><tbody>` +
+    box.innerHTML = `<div class="table-wrap"><table class="fit"><thead><tr><th style="width:64px;">#</th><th>${esc(t('vods.col_vod_id'))}</th><th>${esc(t('vods.col_source'))}</th><th></th></tr></thead><tbody>` +
       items.map(it => `<tr>
         <td class="num kpi-sub">${it.position}</td>
         <td><code>${esc(it.vod_id)}</code></td>
@@ -4047,6 +4160,8 @@ async function sauvegarderDiscord(silencieux=false, btnEl) {
   return withButtonFeedback(btnEl, async () => {
     const r = await api('/api/discord/config', { method: 'PUT', body: JSON.stringify(payload) });
     STATE.discordSchema = r;
+    STATE.cfgModifs.delete('discord');
+    majBarreConfig();
     if (r.statut) majStatutDiscordEtCatchup({ ...(STATE.status || {}), discord: r.statut });
     if (!silencieux) toast(t('toasts.discord_saved'));
   }, { rethrow: Boolean(silencieux), errorToast: !silencieux });
@@ -4339,6 +4454,23 @@ function rendreSectionsConfig() {
   filtrerConfiguration();
 }
 
+function majBarreConfig() {
+  document.getElementById('cfg-barre').classList.toggle('on', STATE.cfgModifs.size > 0);
+}
+function noterModifConfig(e) {
+  const el = e.target;
+  if (!el.matches('input:not([type="file"]), select, textarea') || el.id === 'cfg-search' || /^tw-(test|add)-/.test(el.id)) return;
+  STATE.cfgModifs.add(el.closest('#cfg-sec-discord') ? 'discord' : (el.closest('#cfg-sec-twitch-sources') ? 'twitch' : 'app'));
+  majBarreConfig();
+}
+['input', 'change'].forEach(ev => document.getElementById('tab-config').addEventListener(ev, noterModifConfig));
+function annulerModifsConfig() {
+  STATE.cfgModifs.clear();
+  majBarreConfig();
+  chargerConfig();
+}
+window.addEventListener('beforeunload', e => { if (STATE.cfgModifs.size) e.preventDefault(); });
+
 async function chargerConfig() {
   try {
     let savedSub = '';
@@ -4368,6 +4500,8 @@ async function sauvegarderConfig(btnEl) {
     if ((STATE.twitchSources || []).length && document.getElementById('config-sec-twitch-sources')) {
       await sauvegarderSourcesTwitch(true);
     }
+    STATE.cfgModifs.clear();
+    majBarreConfig();
     toast(t('toasts.config_saved'));
     rafraichirStatut();
   });
@@ -4600,36 +4734,6 @@ async function testerCookiesYtdlp(btnEl) {
   }, { loadingText: t('common.testing'), errorToast: false });
 }
 
-function rendreBandeauAuthDashboard(authSante) {
-  const banner = document.getElementById('dash-auth-banner');
-  if (!banner) return;
-  const items = authSante?.items || [];
-  const alertItems = items.filter(it =>
-    it.statut !== 'ok' ||
-    it.cookie_niveau === 'soon' ||
-    it.cookie_niveau === 'expired' ||
-    it.sonde?.resultat === 'invalid'
-  );
-  if (!alertItems.length) {
-    banner.style.display = 'none';
-    banner.innerHTML = '';
-    return;
-  }
-  const hasErr = alertItems.some(it =>
-    it.statut === 'err' ||
-    it.cookie_niveau === 'expired' ||
-    it.sonde?.resultat === 'invalid'
-  );
-  const noms = alertItems.map(it => {
-    const nomKey = `health.auth_names.${it.id}`;
-    const nomAff = t(nomKey) !== nomKey ? t(nomKey) : (it.fichier || it.nom);
-    return it.fichier ? `${nomAff} (${it.fichier})` : nomAff;
-  });
-  banner.style.display = 'flex';
-  banner.style.borderColor = hasErr ? 'rgba(231,76,60,.55)' : 'rgba(243,156,18,.5)';
-  banner.innerHTML = `<div><strong>${esc(t('dashboard.auth_alert_title'))}</strong> · ${esc(t('dashboard.auth_alert_body', { items: noms.join(', ') }))}</div><button type="button" class="btn sm" onclick="activerOnglet('health', true)">${esc(t('dashboard.auth_alert_btn'))}</button>`;
-}
-
 function formaterDetailAuth(it) {
   if (it.id === 'yt_cookies') {
     if (!it.present) return t('health.auth_details.cookies_missing');
@@ -4768,7 +4872,7 @@ async function rafraichirHealth(btnEl) {
     ], { minMax: 2, unite: t('health.chart_disk_unit') });
 
     // Local auth tokens & cookies status (zero secret values exposed; preserves horizontal scroll)
-    rendreBandeauAuthDashboard(h.auth_sante);
+    if (STATE.status && h.auth_sante) { STATE.status.auth_sante = h.auth_sante; rendreAlertes(); }
     const authItems = h.auth_sante?.items || [];
     const aBox = document.getElementById('hl-auth-box');
     if (aBox) {
@@ -4929,7 +5033,7 @@ I18N.onChange(() => {
     if (STATE.lastToolsData) rendreMajOutils(STATE.lastToolsData);
   }
   if (STATE.activeTab === 'streamers') rendreStreamers();
-  if (STATE.activeTab === 'config') {
+  if (STATE.activeTab === 'config' && !STATE.cfgModifs.size) {
     if (_cfgActuelle && Object.keys(_cfgActuelle).length) rendreSectionsConfig();
     if (STATE.discordSchema) rendreEditeurDiscord(STATE.discordSchema);
     if ((STATE.twitchSources || []).length) rendreSourcesTwitch();
