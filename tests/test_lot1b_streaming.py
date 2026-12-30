@@ -196,7 +196,8 @@ def test_lancer_upload_go_streame_capture_progression_et_video_id(orch_isole):
     assert len(snap_fin["derniers_uploads"]) == 1
     assert snap_fin["derniers_uploads"][0]["video_id"] == "AbCdEf12345"
     assert snap_fin["derniers_uploads"][0]["url_youtube"] == "https://youtu.be/AbCdEf12345"
-    assert snap_fin["quota_youtube"]["unites_estimees"] == 1650  # 1600 upload + 50 playlist (pas de miniature créée par mock)
+    assert snap_fin["quota_youtube"]["unites_estimees"] == 50  # playlist seule : l'envoi a son propre compteur (pas de miniature créée par mock)
+    assert snap_fin["quota_youtube"]["uploads_jour"] == 1
     assert json.dumps(snap_fin)
 
 

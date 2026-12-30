@@ -26,6 +26,8 @@ logger = logging.getLogger("OrchestrateurVOD.Discord")
 RE_DISCORD_WEBHOOK = re.compile(
     r"^https://(?:(?:ptb|canary)\.)?discord(?:app)?\.com/api/webhooks/\d{16,22}/[A-Za-z0-9_-]{20,}$"
 )
+# Any webhook path (even truncated or malformed) found in free text such as a requests/urllib3 exception
+RE_WEBHOOK_DANS_TEXTE = re.compile(r"(/api/(?:v\d+/)?webhooks/)[^\s\"'<>()]+", re.IGNORECASE)
 RE_VAR_TPL = re.compile(r"\{([a-zA-Z0-9_]+)\}")
 
 COULEUR_OK = 0x2ECC71       # Green
@@ -255,6 +257,11 @@ def valider_url_webhook_discord(url):
     return s
 
 
+def masquer_webhooks(texte):
+    """Replaces the `<id>/<token>` part of any Discord webhook URL in a text with `***` (safe for logs and UI)."""
+    return RE_WEBHOOK_DANS_TEXTE.sub(r"\1***", str(texte or ""))
+
+
 def rendre_modele_texte(modele, variables):
     """Replaces known `{var}` tokens without raising KeyError/ValueError on arbitrary braces."""
     if not modele:
@@ -387,7 +394,8 @@ class DiscordNotifier:
         data = {}
         if self.chemin_secrets and os.path.isfile(self.chemin_secrets):
             try:
-                with open(self.chemin_secrets, "r", encoding="utf-8") as f:
+                # utf-8-sig: tolerates the BOM added by some Windows editors
+                with open(self.chemin_secrets, "r", encoding="utf-8-sig") as f:
                     lu = json.load(f)
                 if isinstance(lu, dict):
                     data = lu
@@ -527,8 +535,10 @@ class DiscordNotifier:
             logger.warning(f"[Discord] Webhook delivery failed (HTTP {resp.status_code}).")
             return False, f"HTTP {resp.status_code}"
         except Exception as e:
-            logger.warning(f"[Discord] Webhook network error: {e}")
-            return False, str(e)
+            # requests/urllib3 exceptions embed the full webhook URL (token included): never expose them as is
+            detail = masquer_webhooks(e)
+            logger.warning(f"[Discord] Webhook network error: {detail}")
+            return False, detail
 
     def _emettre_evenement(
         self,

@@ -116,8 +116,12 @@ def test_youtube_quota_tracker_conso_et_circuit_breaker(tmp_path):
 
     resume = tracker.obtenir_resume(maintenant=t_matin)
     assert resume["jour_pt"] == "2026-12-22"
-    assert resume["unites_estimees"] == 1600 + 50 + 100 + 50
-    assert resume["par_source"] == {"orchestrateur": 1750, "retro_chapitres": 50}
+    # L'envoi compte dans son propre compteur, seuls miniature + playlists + update coûtent des unités
+    assert resume["unites_estimees"] == 50 + 100 + 50
+    assert resume["par_source"] == {"orchestrateur": 150, "retro_chapitres": 50}
+    assert resume["uploads_jour"] == 1
+    assert resume["limite_uploads_jour"] == 100
+    assert resume["uploads_complets_restants"] == 98  # limité par les unités : 9 800 // 100
     assert resume["bloque"] is False
 
     # Déclenchement quotaExceeded -> bloque jusqu'au lendemain 00:02 PST (08:02 UTC)
@@ -127,6 +131,9 @@ def test_youtube_quota_tracker_conso_et_circuit_breaker(tmp_path):
 
     bloque, _, _ = tracker.est_bloque(maintenant=t_matin + 3600)
     assert bloque is True
+    resume_bloque = tracker.obtenir_resume(maintenant=t_matin + 3600)
+    assert resume_bloque["uploads_complets_restants"] == 0
+    assert resume_bloque["unites_estimees"] == 200  # compteur non faussé par le blocage
 
     # Après minuit PST (+3 min) -> reset automatique des compteurs et levée du blocage
     t_lendemain = datetime(2026, 12, 23, 8, 5, tzinfo=timezone.utc).timestamp()
@@ -135,6 +142,18 @@ def test_youtube_quota_tracker_conso_et_circuit_breaker(tmp_path):
     resume_lendemain = tracker.obtenir_resume(maintenant=t_lendemain)
     assert resume_lendemain["jour_pt"] == "2026-12-23"
     assert resume_lendemain["unites_estimees"] == 0
+    assert resume_lendemain["uploads_jour"] == 0
+
+
+def test_youtube_quota_limite_cent_envois(tmp_path):
+    tracker = vod_common.YouTubeQuotaTracker(str(tmp_path / "quota_usage.json"))
+    t = datetime(2026, 12, 22, 15, 0, tzinfo=timezone.utc).timestamp()
+    for _ in range(100):
+        tracker.enregistrer_upload_orchestrateur(nb_playlists=0, avec_miniature=False, maintenant=t)
+    resume = tracker.obtenir_resume(maintenant=t)
+    assert resume["unites_estimees"] == 0
+    assert resume["pourcentage_uploads"] == 100.0
+    assert resume["uploads_complets_restants"] == 0
 
 
 def test_detecter_type_erreur_quota():

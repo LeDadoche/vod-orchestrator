@@ -175,3 +175,28 @@ The `request.token` and `yt_chapters_token.json` files transfer directly. If `re
 Each archive in `/var/backups/orchestrateur-vod/` is only a few dozen kilobytes. To survive a complete SSD failure on the mini-PC:
 - Sync `/var/backups/orchestrateur-vod/` to a secondary storage target (NAS, external USB drive, another host via Syncthing/`rsync`/cron, or encrypted remote storage via `rclone`).
 - In the event of SSD failure, full restoration on a replacement host takes under 5 minutes by replaying Steps 2 through 4 with the latest `.tar.gz` archive.
+
+---
+
+## 9. Optional Dedicated yt-dlp Proxy via Local Cloudflare WARP
+
+To isolate retroactive chapter downloads from the host's main residential IP without affecting live capture or YouTube uploads, start the included local Cloudflare WARP sidecar (`docker-compose.warp.yml`):
+
+```bash
+cd /opt/orchestrateur-vod
+docker compose -f docker-compose.warp.yml up -d
+```
+
+The container binds strictly to `127.0.0.1:1080` and persists its registration in `./warp_data` (ignored by Git). Verify connectivity through the local proxy:
+
+```bash
+curl -x http://127.0.0.1:1080 https://cloudflare.com/cdn-cgi/trace
+```
+
+Then enable it in `/var/lib/orchestrateur-vod/config/config.json` (or via the Web UI Configuration tab):
+
+```json
+"yt_dlp_proxy": "http://127.0.0.1:1080"
+```
+
+Only `retro_chapitres.py` (retroactive light downloads / interactive OCR downloads) and the `yt-dlp` cookie health probe use `yt_dlp_proxy`; the live recording, VOD catch-up, and YouTube upload pipeline remains direct.

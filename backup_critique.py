@@ -42,15 +42,16 @@ logger = logging.getLogger("OrchestrateurVOD.Backup")
 DIR_SCRIPT = os.path.dirname(os.path.abspath(__file__))
 
 
-def _sha256_fichier(chemin):
-    h = hashlib.sha256()
-    with open(chemin, "rb") as f:
-        while True:
-            bloc = f.read(65536)
-            if not bloc:
-                break
-            h.update(bloc)
-    return h.hexdigest()
+def dossier_backup_defaut(chemins=None):
+    """Same directory as the Web UI: `backup_dir` from config.json, else ./backups_critiques."""
+    ch = chemins or resoudre_chemins_runtime(DIR_SCRIPT)
+    try:
+        cfg, _ = lire_json_avec_secours(ch["fichier_config"], autoriser_backup=True, type_attendu=dict)
+    except Exception as e:
+        logger.warning(f"[Backup] config.json unreadable, using default directory: {e}")
+        cfg = None
+    choisi = str((cfg or {}).get("backup_dir") or "").strip()
+    return choisi or os.path.join(ch["dir_state"], "backups_critiques")
 
 
 def collecter_fichiers_critiques(chemins=None, inclure_secrets=False):
@@ -173,10 +174,18 @@ def creer_backup_critique(
     try:
         with tarfile.open(chemin_tmp, mode="w:gz", compresslevel=6) as tar:
             for src_abs, arcname in entrees:
-                sha = _sha256_fichier(src_abs)
-                taille = os.path.getsize(src_abs)
-                tar.add(src_abs, arcname=arcname, recursive=False)
-                manifest["files"][arcname] = {"size": taille, "sha256": sha}
+                # Single read: the running app may replace the file at any time, so the archived
+                # bytes and the checksum must come from the same read.
+                with open(src_abs, "rb") as f:
+                    contenu = f.read()
+                info = tarfile.TarInfo(name=arcname)
+                info.size = len(contenu)
+                info.mtime = int(os.path.getmtime(src_abs))
+                tar.addfile(info, io.BytesIO(contenu))
+                manifest["files"][arcname] = {
+                    "size": len(contenu),
+                    "sha256": hashlib.sha256(contenu).hexdigest(),
+                }
 
             manifest_bytes = (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
             info = tarfile.TarInfo(name="manifest.json")
@@ -505,8 +514,8 @@ def main():
     )
     parser.add_argument(
         "--output-dir",
-        default=os.path.join(DIR_SCRIPT, "backups_critiques"),
-        help="Target directory for .tar.gz archives (default: ./backups_critiques)",
+        default=None,
+        help="Target directory for .tar.gz archives (default: backup_dir from config.json, else ./backups_critiques)",
     )
     parser.add_argument(
         "--include-secrets",
@@ -537,12 +546,21 @@ def main():
         sys.exit(0 if ok else 1)
 
     res = creer_backup_critique(
-        output_dir=args.output_dir,
+        output_dir=args.output_dir or dossier_backup_defaut(),
         inclure_secrets=args.include_secrets,
         keep=args.keep,
         dry_run=args.dry_run,
     )
     print(json.dumps(res, indent=2, ensure_ascii=False))
+    if args.dry_run:
+        return
+
+    # Re-read the archive so that a scheduled run reports a failure through its exit code
+    ok, rapport = verifier_archive_backup(res["chemin"])
+    if not ok:
+        logger.error(f"[Backup] Verification failed: {rapport}")
+        sys.exit(1)
+    logger.info(f"[Backup] Verified: {rapport['fichiers_verifies']} file(s)")
 
 
 if __name__ == "__main__":

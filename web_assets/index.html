@@ -628,7 +628,7 @@
       </div>
 
       <div class="card">
-        <div class="kpi-title"><span data-i18n="dashboard.kpi_quota">YouTube quota</span> <button type="button" class="tip" tabindex="0" data-i18n-aria-label="common.help" aria-label="Help" data-i18n-tip="dashboard.kpi_quota_tip" data-tip="Local estimate shared between the orchestrator and retro_chapitres. Default daily limit is 10,000 units, resetting at midnight Pacific time.">?</button></div>
+        <div class="kpi-title"><span data-i18n="dashboard.kpi_quota">YouTube quota</span> <button type="button" class="tip" tabindex="0" data-i18n-aria-label="common.help" aria-label="Help" data-i18n-tip="dashboard.kpi_quota_tip" data-tip="Local estimate shared between the orchestrator and retro_chapitres. Google counts uploads separately (100 per day). Thumbnails, playlists and chapter updates share 10,000 units per day. Both reset at midnight Pacific time.">?</button></div>
         <div id="kpi-q-val" class="kpi-val">—</div>
         <div class="progress-bar"><div id="kpi-q-bar" class="progress-fill green" style="width:0%"></div></div>
         <div id="kpi-q-sub" class="kpi-sub">—</div>
@@ -2065,8 +2065,11 @@ function rendreDashboard(s) {
 
   // KPI 3: YouTube quota
   const q = s.quota_youtube || {};
-  const qPct = q.pourcentage || 0;
-  document.getElementById('kpi-q-val').textContent = `${q.unites_estimees ?? 0} / ${q.limite_journaliere ?? 10000}`;
+  const qPct = Math.max(q.pourcentage || 0, q.pourcentage_uploads || 0);
+  document.getElementById('kpi-q-val').textContent = t('dashboard.kpi_quota_uploads', {
+    used: q.uploads_jour ?? 0,
+    limit: q.limite_uploads_jour ?? 100,
+  });
   const qBar = document.getElementById('kpi-q-bar');
   if (qBar) {
     qBar.style.width = `${Math.min(100, qPct)}%`;
@@ -2074,6 +2077,8 @@ function rendreDashboard(s) {
   }
   document.getElementById('kpi-q-sub').textContent = t('dashboard.kpi_quota_sub', {
     remaining: q.uploads_complets_restants ?? 0,
+    units: q.unites_estimees ?? 0,
+    limit: q.limite_journaliere ?? 10000,
     duration: fmtDur(q.reset_dans_sec),
   });
   document.getElementById('kpi-q-actions').innerHTML = q.bloque

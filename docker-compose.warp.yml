@@ -1,0 +1,13 @@
+services:
+  warp:
+    image: caomingjun/warp:latest
+    container_name: orchestrateur-warp
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1080:1080"
+    cap_add:
+      - NET_ADMIN
+    device_cgroup_rules:
+      - 'c 10:200 rwm'
+    volumes:
+      - ./warp_data:/var/lib/cloudflare-warp

@@ -23,6 +23,7 @@ import struct
 import base64
 import shutil
 import hmac
+import ipaddress
 import hashlib
 import socket
 import logging
@@ -37,6 +38,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, unquote
 
 from vod_common import (
+    LectureJsonErreur,
     YouTubeQuotaTracker,
     ecrire_json_atomique,
     ecrire_texte_atomique,
@@ -870,11 +872,17 @@ class WebUIContext:
             self._owns_health = True
 
         # Auth priority: explicit arg -> ORCH_WEB_TOKEN env var -> secrets.json["web_ui_token"]
-        self.auth_token = (
-            str(auth_token or "").strip()
-            or os.environ.get("ORCH_WEB_TOKEN", "").strip()
-            or lire_web_ui_token_depuis_secrets(self.fichier_secrets)
-        )
+        # If secrets.json exists but cannot be read, a token may be configured: fail closed (every request gets 503).
+        self.auth_verrouillee = False
+        self.auth_token = str(auth_token or "").strip() or os.environ.get("ORCH_WEB_TOKEN", "").strip()
+        if not self.auth_token:
+            try:
+                self.auth_token = lire_web_ui_token_depuis_secrets(self.fichier_secrets)
+            except LectureJsonErreur as e:
+                self.auth_verrouillee = True
+                logger.error(
+                    f"[Web UI] {e}: access locked. Fix secrets.json (or set ORCH_WEB_TOKEN), then restart."
+                )
 
         # Ephemeral debug crops stored under base_dir (compatible with Linux ProtectSystem=strict)
         self.dir_debug_crops = os.path.join(self.base_dir, "debug_crops")
@@ -1946,6 +1954,22 @@ def _creer_handler(ctx: WebUIContext):
 
         def _verifier_auth(self):
             self._emettre_cookie_session = False
+            if ctx.auth_verrouillee:
+                # Close the connection, but read a normal-sized body first: Windows resets a connection
+                # closed with unread data, and the client would never see this 503.
+                self.close_connection = True
+                try:
+                    longueur = int(self.headers.get("Content-Length") or 0)
+                    if 0 < longueur <= MAX_JSON_BODY:
+                        self.connection.settimeout(5)
+                        self.rfile.read(longueur)
+                except (OSError, ValueError):
+                    pass
+                self._envoyer_json(
+                    {"error": "Web UI locked: secrets.json is unreadable. Fix the file, then restart."},
+                    status=HTTPStatus.SERVICE_UNAVAILABLE,
+                )
+                return False
             if not ctx.auth_token:
                 return True
             # 1. Signed session cookie (ensures EventSource SSE works on Android/iOS)
@@ -3078,15 +3102,28 @@ class _QuietThreadingHTTPServer(ThreadingHTTPServer):
         super().handle_error(request, client_address)
 
 
+def est_hote_loopback(host):
+    """True only for addresses reachable from this machine alone ("" and 0.0.0.0 mean all interfaces)."""
+    h = str(host or "").strip().lower()
+    if h == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(h).is_loopback
+    except ValueError:
+        return False
+
+
 class ServeurWebUI:
     def __init__(self, host="127.0.0.1", port=8080, orchestrateur_mod=None, auth_token=""):
         self.host = host
         self.port = int(port)
         self.ctx = WebUIContext(orchestrateur_mod=orchestrateur_mod, auth_token=auth_token)
-        if self.host not in ("127.0.0.1", "localhost", "::1") and not self.ctx.auth_token:
-            logger.warning(
-                f"[Web UI] WARNING: listening on {self.host}:{self.port} without ORCH_WEB_TOKEN configured."
+        if not self.ctx.auth_token and not est_hote_loopback(self.host):
+            logger.error(
+                f"[Web UI] Network access refused on {self.host or '(all interfaces)'}:{self.port}: no access token. "
+                "Listening on 127.0.0.1 only. Set 'web_ui_token' in secrets.json (or ORCH_WEB_TOKEN), then restart."
             )
+            self.host = "127.0.0.1"
         handler_cls = _creer_handler(self.ctx)
         self.httpd = _QuietThreadingHTTPServer((self.host, self.port), handler_cls)
         self.httpd.daemon_threads = True
@@ -3148,16 +3185,18 @@ def main():
     srv = demarrer_serveur_web(host=args.host, port=args.port)
     print("=== VOD Orchestrator Web UI (standalone mode) ===")
     print(f"  Local   : http://127.0.0.1:{srv.port_reel}")
-    if args.host in ("0.0.0.0", "::"):
+    if srv.host in ("0.0.0.0", "::"):
         ip_lan = detecter_ip_lan_locale()
         if ip_lan:
             print(f"  LAN/VPN : http://{ip_lan}:{srv.port_reel}")
-    elif args.host not in ("127.0.0.1", "localhost"):
-        print(f"  Network : http://{args.host}:{srv.port_reel}")
+    elif not est_hote_loopback(srv.host):
+        print(f"  Network : http://{srv.host}:{srv.port_reel}")
     if srv.ctx.auth_token:
         print("  Security: token authentication active (ORCH_WEB_TOKEN / secrets.json).")
-    elif args.host in ("0.0.0.0", "::"):
-        print("  [!] Note: set 'web_ui_token' in secrets.json (or ORCH_WEB_TOKEN) to protect LAN/VPN access.")
+    elif srv.ctx.auth_verrouillee:
+        print("  [!] Locked: secrets.json is unreadable. Fix the file, then restart.")
+    elif srv.host != args.host:
+        print("  [!] LAN/VPN access refused: set 'web_ui_token' in secrets.json (or ORCH_WEB_TOKEN), then restart.")
     print("Press Ctrl+C to stop.")
     try:
         while True:

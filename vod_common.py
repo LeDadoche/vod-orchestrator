@@ -25,9 +25,11 @@ except ImportError:
 
 logger = logging.getLogger("OrchestrateurVOD.Common")
 
-# Barème officiel YouTube Data API v3 (unités par opération)
+# Barème officiel YouTube Data API v3 (https://developers.google.com/youtube/v3/determine_quota_cost)
+# Depuis le 01/06/2026, videos.insert a son propre compteur (100 envois/jour) et ne consomme
+# plus les 10 000 unités/jour partagées par les autres opérations ci-dessous.
+QUOTA_YT_UPLOADS_JOURNALIER = 100
 QUOTA_YT_JOURNALIER_DEFAUT = 10000
-COUT_YT_UPLOAD = 1600          # videos.insert
 COUT_YT_THUMBNAIL = 50         # thumbnails.set
 COUT_YT_PLAYLIST_ADD = 50      # playlistItems.insert
 COUT_YT_VIDEO_UPDATE = 50      # videos.update
@@ -481,7 +483,7 @@ def prochain_reset_quota_youtube_ts(maintenant=None, marge_sec=120):
 def detecter_type_erreur_quota_youtube(sortie_texte):
     """
     Analyse un texte d'erreur YouTube API / youtubeuploader et retourne :
-    - 'quota'        : quota journalier GCP (10 000 unités, reset à 00:00 America/Los_Angeles)
+    - 'quota'        : quota journalier GCP (envois ou unités, reset à 00:00 America/Los_Angeles)
     - 'upload_limit' : limite du nombre d'uploads par chaîne sur 24h glissantes
     - None           : pas une erreur de quota
     """
@@ -591,11 +593,14 @@ class YouTubeQuotaTracker:
             return dict(etat)
 
     def enregistrer_upload_orchestrateur(self, nb_playlists=0, avec_miniature=True, maintenant=None):
-        """Enregistre un upload complet (videos.insert + thumbnails.set + playlistItems.insert)."""
+        """
+        Enregistre un upload complet : 1 envoi dans le compteur `videos.insert`, et les unités
+        de thumbnails.set + playlistItems.insert dans le quota général.
+        """
         nb_pl = max(0, int(nb_playlists))
         with self._lock:
             etat = self._charger_interne(maintenant=maintenant)
-            cout_total = COUT_YT_UPLOAD
+            cout_total = 0
             ops = etat.setdefault("operations", {})
             ops["videos.insert"] = int(ops.get("videos.insert", 0)) + 1
 
@@ -634,11 +639,8 @@ class YouTubeQuotaTracker:
                 jusqua = ts + max(5, int(delai_fallback_min)) * 60
             else:
                 jusqua = prochain_reset_quota_youtube_ts(maintenant=ts)
-                # Marque le compteur estimé comme saturé pour cohérence affichage Web UI
-                etat["unites_estimees"] = max(
-                    int(etat.get("unites_estimees", 0)),
-                    int(etat.get("limite_journaliere", self.limite_journaliere)),
-                )
+                # Les compteurs ne sont pas modifiés : l'erreur de Google ne dit pas lequel des
+                # deux quotas (envois ou unités) est atteint. Le blocage suffit à l'affichage.
 
             etat["quota_bloque_jusqua"] = max(float(etat.get("quota_bloque_jusqua") or 0.0), jusqua)
             etat["type_blocage"] = type_erreur or "quota"
@@ -675,15 +677,27 @@ class YouTubeQuotaTracker:
             limite = max(1, int(etat.get("limite_journaliere", self.limite_journaliere)))
             utilisees = int(etat.get("unites_estimees", 0))
             restantes = max(0, limite - utilisees)
+            uploads = int((etat.get("operations") or {}).get("videos.insert", 0))
+            uploads_restants = max(0, QUOTA_YT_UPLOADS_JOURNALIER - uploads)
             prochain_reset = prochain_reset_quota_youtube_ts(maintenant=ts, marge_sec=0)
             jusqua = float(etat.get("quota_bloque_jusqua") or 0.0)
+            # Un envoi complet demande 1 envoi + les unités de la miniature et d'une playlist
+            complets_restants = min(
+                uploads_restants,
+                restantes // (COUT_YT_THUMBNAIL + COUT_YT_PLAYLIST_ADD),
+            )
+            if jusqua > ts and etat.get("type_blocage") == "quota":
+                complets_restants = 0
             return {
                 "jour_pt": etat["jour_pt"],
                 "unites_estimees": utilisees,
                 "limite_journaliere": limite,
                 "unites_restantes": restantes,
                 "pourcentage": round(min(100.0, (utilisees / limite) * 100.0), 1),
-                "uploads_complets_restants": restantes // (COUT_YT_UPLOAD + COUT_YT_THUMBNAIL + COUT_YT_PLAYLIST_ADD),
+                "uploads_jour": uploads,
+                "limite_uploads_jour": QUOTA_YT_UPLOADS_JOURNALIER,
+                "pourcentage_uploads": round(min(100.0, uploads / QUOTA_YT_UPLOADS_JOURNALIER * 100.0), 1),
+                "uploads_complets_restants": complets_restants,
                 "par_source": dict(etat.get("par_source", {})),
                 "operations": dict(etat.get("operations", {})),
                 "bloque": jusqua > ts,
@@ -1034,16 +1048,21 @@ def valider_spec_cookies_browser(valeur):
 
 
 def lire_web_ui_token_depuis_secrets(chemin_secrets):
-    """Lit optionnellement la clé `web_ui_token` depuis secrets.json sans jamais loguer sa valeur."""
-    if not chemin_secrets or not os.path.isfile(chemin_secrets):
+    """
+    Lit optionnellement la clé `web_ui_token` depuis secrets.json sans jamais loguer sa valeur.
+    - Fichier absent ou clé vide -> "" (aucun jeton configuré).
+    - Fichier présent mais illisible/invalide -> lève `LectureJsonErreur` : l'appelant ne doit pas
+      confondre "pas de jeton" et "jeton impossible à lire".
+    """
+    if not chemin_secrets or not os.path.exists(chemin_secrets):
         return ""
     try:
-        with open(chemin_secrets, "r", encoding="utf-8") as f:
+        # utf-8-sig : tolère le BOM ajouté par certains éditeurs Windows
+        with open(chemin_secrets, "r", encoding="utf-8-sig") as f:
             data = json.load(f)
-        if isinstance(data, dict):
-            return str(data.get("web_ui_token") or "").strip()
-    except Exception:
-        pass
-    return ""
-
-
+    except Exception as e:
+        # Type d'erreur uniquement : jamais le contenu du fichier
+        raise LectureJsonErreur(f"secrets.json unreadable ({type(e).__name__})") from None
+    if not isinstance(data, dict):
+        raise LectureJsonErreur("secrets.json unreadable (JSON object expected)")
+    return str(data.get("web_ui_token") or "").strip()

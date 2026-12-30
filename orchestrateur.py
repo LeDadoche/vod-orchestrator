@@ -881,6 +881,7 @@ def enregistrer_entree_vod_catalog(
             "chapitres_nb": int(prev.get("chapitres_nb") or 0),
             "visibilite": str(prev.get("visibilite") or ""),
             "taille_mo": float(taille_mo or prev.get("taille_mo") or 0.0),
+            "octets_uploades": int(prev.get("octets_uploades") or 0),
             "youtube_deleted": bool(prev.get("youtube_deleted", False)),
             "youtube_deleted_at": str(prev.get("youtube_deleted_at") or ""),
             "date_ajout": prev.get("date_ajout") or datetime.now().isoformat(timespec="seconds"),
@@ -917,6 +918,7 @@ def marquer_upload_vod_catalog(
     visibilite="",
     taille_mo=0.0,
     statut_upload="uploade",
+    octets_uploades=0,
 ):
     """Met à jour le statut YouTube (video_id, URL, chapitres, date) dans vod_catalog.json."""
     global _cache_vod_catalog
@@ -957,6 +959,7 @@ def marquer_upload_vod_catalog(
             "chapitres_nb": int(chapitres_nb if chapitres_nb is not None else (prev.get("chapitres_nb") or 0)),
             "visibilite": str(visibilite or prev.get("visibilite") or ""),
             "taille_mo": float(taille_mo or prev.get("taille_mo") or 0.0),
+            "octets_uploades": int(octets_uploades or prev.get("octets_uploades") or 0),
             "youtube_deleted": False if statut_upload == "uploade" else bool(prev.get("youtube_deleted", False)),
             "youtube_deleted_at": "" if statut_upload == "uploade" else str(prev.get("youtube_deleted_at") or ""),
             "date_ajout": prev.get("date_ajout") or datetime.now().isoformat(timespec="seconds"),
@@ -969,6 +972,92 @@ def marquer_upload_vod_catalog(
         except Exception as e:
             logger.warning(f"[VOD Catalog] Update error on vod_catalog.json: {e}")
         return entree
+
+
+def obtenir_upload_confirme(nom_fichier, chemin_video=""):
+    """
+    Retourne l'ID YouTube déjà obtenu pour ce fichier, ou "" s'il faut l'envoyer.
+
+    Un nouvel envoi reste possible si la vidéo est marquée supprimée de YouTube, si son entrée a été
+    retirée du catalogue, ou si un fichier de même nom mais de taille différente l'a remplacée.
+    """
+    nom_f = os.path.basename(str(nom_fichier or "").strip())
+    if not nom_f:
+        return ""
+
+    def _supprimee(e):
+        return bool(e.get("youtube_deleted")) or e.get("statut_upload") == "supprimee_youtube"
+
+    entree = lire_vod_catalog().get(nom_f)
+    entree = entree if isinstance(entree, dict) else {}
+    if _supprimee(entree):
+        return ""
+    with lock_state:
+        recents = [dict(u) for u in derniers_uploads if isinstance(u, dict) and u.get("fichier") == nom_f]
+    recent = recents[-1] if recents else {}
+    if _supprimee(recent):
+        return ""
+
+    video_id = str(entree.get("video_id") or recent.get("video_id") or "").strip()
+    if not video_id:
+        return ""
+
+    if chemin_video and os.path.exists(chemin_video):
+        octets = os.path.getsize(chemin_video)
+        octets_ref = int(entree.get("octets_uploades") or 0)
+        # Entrées antérieures à `octets_uploades` : seule la taille arrondie de l'envoi est connue.
+        mo_ref = float(recent.get("taille_mo") or 0.0) if recent.get("video_id") == video_id else 0.0
+        if octets_ref:
+            autre_contenu = octets != octets_ref
+        else:
+            autre_contenu = mo_ref > 0 and abs(octets / (1024 * 1024) - mo_ref) > 0.2
+        if autre_contenu:
+            logger.warning(
+                f"[Upload] {nom_f} has the same name as an uploaded video ({video_id}) but a different size: "
+                f"treated as a new video."
+            )
+            return ""
+    return video_id
+
+
+def recordings_couvrant_vod(cle_unique, vod, marge_sec=300.0, seuil=0.95):
+    """
+    Retourne les Recordings (secours locaux) déjà envoyés, ou en attente d'envoi, qui couvrent ensemble
+    au moins `seuil` de cette VOD officielle ; liste vide sinon. Évite que le rattrapage republie un live
+    dont la VOD officielle est apparue après l'envoi du secours.
+    """
+    vod_start, vod_end = extraire_fenetre_vod_utc(vod)
+    if vod_start <= 0.0 or vod_end <= vod_start:
+        return []
+    cle = str(cle_unique or "").strip().lower()
+    morceaux = []
+    for entree in lire_vod_catalog().values():
+        if not isinstance(entree, dict) or entree.get("type_capture") != "recording":
+            continue
+        if str(entree.get("cle_unique") or "").strip().lower() != cle:
+            continue
+        if entree.get("youtube_deleted") or entree.get("statut_upload") == "supprimee_youtube":
+            continue
+        fichier = str(entree.get("fichier") or "")
+        if not entree.get("video_id") and not any(
+            os.path.exists(os.path.join(d, fichier)) for d in (DIR_QUEUE, DIR_FAILED)
+        ):
+            continue
+        rec_start, rec_end = extraire_fenetre_vod_utc(entree)
+        if rec_start <= 0.0 or rec_end <= rec_start:
+            continue
+        debut = max(vod_start, rec_start - marge_sec)
+        fin = min(vod_end, rec_end + marge_sec)
+        if fin > debut:
+            morceaux.append((debut, fin, fichier))
+
+    couvert, curseur = 0.0, vod_start
+    for debut, fin, _ in sorted(morceaux):
+        couvert += max(0.0, fin - max(debut, curseur))
+        curseur = max(curseur, fin)
+    if couvert / (vod_end - vod_start) >= seuil:
+        return [f for _, _, f in sorted(morceaux)]
+    return []
 
 
 def _indexer_catalog_et_recents(catalog, recents):
@@ -1444,6 +1533,30 @@ def session_bloquee_waiting_room(session, maintenant=None):
     return maintenant < float(session.get("recovery_grace_until", 0) or 0)
 
 
+def suite_du_meme_live_en_attente(session):
+    """
+    True si une session plus récente du même live attend encore sa VOD (coupure puis reprise du stream).
+    La VOD officielle couvre alors souvent les deux morceaux : le premier ne doit pas être envoyé avant.
+    """
+    fin = float(session.get("end_ts") or session.get("heure_fin") or 0)
+    live_id = str(session.get("live_id") or "").strip()
+    with lock_state:
+        for s in en_attente_vod:
+            if s.get("session_id") == session.get("session_id") or s.get("cle_unique") != session.get("cle_unique"):
+                continue
+            # Ordre par heure de fin : sur Twitch, les deux morceaux partagent la même heure de début.
+            if float(s.get("end_ts") or s.get("heure_fin") or 0) <= fin:
+                continue
+            debut_s = float(s.get("debut_timestamp") or 0)
+            live_id_s = str(s.get("live_id") or "").strip()
+            if live_id and live_id_s:
+                if live_id == live_id_s:
+                    return True
+            elif abs(debut_s - fin) < FENETRE_RATTACHEMENT_SEC:
+                return True
+    return False
+
+
 def rattacher_session_crash_recuperee(cle_unique, twitch_bid, debut_ts):
     """
     Cherche (et retire de en_attente_vod) une session `crash_recovered` correspondant au même live.
@@ -1680,6 +1793,8 @@ def session_prete_pour_post_live(session, maintenant=None):
     if bool(session.get("verifier_maintenant")):
         return True
     if session_bloquee_waiting_room(session, maintenant):
+        return False
+    if suite_du_meme_live_en_attente(session):
         return False
     return (maintenant - float(session["heure_fin"])) >= (HEURES_ATTENTE * 3600)
 
@@ -3166,7 +3281,10 @@ def worker_traitement_post_live(session):
             not remplacement_reussi
             and not stop_event.is_set()
             and bool(session.get("verifier_maintenant"))
-            and (time.time() - heure_fin) < (HEURES_ATTENTE * 3600)
+            and (
+                (time.time() - heure_fin) < (HEURES_ATTENTE * 3600)
+                or suite_du_meme_live_en_attente(session)
+            )
         ):
             verification_anticipee_reportee = True
             pipeline_tracker.complete_step(jid_pl, "vod_check", detail="Not available yet (early check)")
@@ -3178,7 +3296,8 @@ def worker_traitement_post_live(session):
             )
             logger.info(
                 f"[Post-Live] Early manual check for {cle_unique} (session {session_id}): "
-                f"official VOD not available yet and waiting delay ({HEURES_ATTENTE:g}h) has not expired. "
+                f"official VOD not available yet and waiting delay ({HEURES_ATTENTE:g}h) has not expired "
+                f"or a later part of the same live is still pending. "
                 f"Keeping session in waiting room until its normal deadline (no fallback remux)."
             )
 
@@ -3856,6 +3975,13 @@ def thread_rattrapage_continu():
                         break
                     if vod_est_ignoree(vod, obtenir_ids_ignores_set()):
                         continue
+                    deja_couverte_par = recordings_couvrant_vod(cle_unique, vod)
+                    if deja_couverte_par:
+                        logger.info(
+                            f"[Catch-up] VOD {vod.get('id')} skipped for {cle_unique}: live already covered by "
+                            f"{', '.join(deja_couverte_par)}."
+                        )
+                        continue
 
                     nb_tentatives += 1
                     if _telecharger_et_enfiler_vod_rattrapage(cle_unique, streamer, vod, hist_set=hist_set):
@@ -4054,6 +4180,9 @@ def lancer_upload_go(streamer_cfg, chemin_video, nom_fichier_seul):
     Extrait une miniature, génère les chapitres (avec cache + progression live),
     et uploade sur YouTube via youtubeuploader (Go) en lecture streamée temps réel.
     Retourne (succes: bool, type_quota: str | None, message_erreur: str).
+
+    Dès que YouTube a attribué un ID, l'envoi est acquis : une erreur ultérieure (miniature, playlist,
+    pause, arrêt) retourne quand même succes=True pour que le fichier ne soit jamais renvoyé.
     """
     global upload_actif
     nom_youtube = streamer_cfg.get("nom_youtube", streamer_cfg["nom"])
@@ -4069,6 +4198,24 @@ def lancer_upload_go(streamer_cfg, chemin_video, nom_fichier_seul):
     date_yt = formater_date_affichage(nom_fichier_seul)
     titre = f"{nom_youtube} - {date_yt} - VOD from {ptf_label}"
     taille_totale_mo = round(os.path.getsize(chemin_video) / (1024 * 1024), 1) if os.path.exists(chemin_video) else 0.0
+
+    id_existant = obtenir_upload_confirme(nom_fichier_seul, chemin_video)
+    if id_existant:
+        logger.warning(
+            f"[Upload] SKIPPED, already on YouTube: {nom_fichier_seul} -> https://youtu.be/{id_existant} "
+            f"(remove its entry from the upload history to force a new upload)."
+        )
+        jid_existant = pipeline_tracker.find_by_filename(nom_fichier_seul)
+        if jid_existant:
+            pipeline_tracker.update_meta(
+                jid_existant, video_id=id_existant, url_youtube=f"https://youtu.be/{id_existant}"
+            )
+            pipeline_tracker.complete_step(jid_existant, "youtube_upload", detail=f"{id_existant} · already uploaded")
+            pipeline_tracker.finish_job(jid_existant, status="done", outcome="done", detail=id_existant)
+        return True, None, ""
+
+    octets_video = os.path.getsize(chemin_video) if os.path.exists(chemin_video) else 0
+    id_confirme = ""
 
     chemin_base = chemin_video.rsplit(".", 1)[0]
     chemin_miniature = chemin_base + ".jpg"
@@ -4226,6 +4373,24 @@ def lancer_upload_go(streamer_cfg, chemin_video, nom_fichier_seul):
         dernier_log_prog = {"ts": time.monotonic(), "palier": 0}
 
         def _on_line_upload(ligne):
+            nonlocal id_confirme
+            if not id_confirme:
+                id_confirme = extraire_video_id_youtubeuploader(ligne)
+                if id_confirme:
+                    # Mémorisé immédiatement : survit à un crash pendant la miniature ou les playlists.
+                    marquer_upload_vod_catalog(
+                        nom_fichier_seul,
+                        cle_unique=cle_unique,
+                        streamer_nom=streamer_cfg["nom"],
+                        plateforme=streamer_cfg["plateforme"],
+                        video_id=id_confirme,
+                        titre_youtube=titre,
+                        chapitres_nb=nb_chapitres,
+                        visibilite=priv,
+                        taille_mo=taille_totale_mo,
+                        octets_uploades=octets_video,
+                    )
+                    return
             prog = parser_progression_youtubeuploader(ligne)
             if not prog:
                 return
@@ -4278,12 +4443,21 @@ def lancer_upload_go(streamer_cfg, chemin_video, nom_fichier_seul):
         )
         sortie_combinee = res.texte_combine
 
-        if res.returncode == 0:
-            video_id = extraire_video_id_youtubeuploader(res.lignes)
+        id_confirme = id_confirme or extraire_video_id_youtubeuploader(res.lignes)
+        envoi_incomplet = res.returncode != 0 and bool(id_confirme)
+        if res.returncode == 0 or id_confirme:
+            video_id = id_confirme
+            if envoi_incomplet:
+                # Pas de coupe-circuit quota ici : une limite propre aux miniatures bloquerait tous les envois.
+                logger.warning(
+                    f"[Upload] Video {video_id} is on YouTube but a later step failed (code {res.returncode}, "
+                    f"stop={res.raison_arret}): check thumbnail and playlists by hand, the video will NOT be "
+                    f"sent again. {titre} | {res.sortie_extrait}"
+                )
             playlists_ok = extraire_playlists_youtubeuploader(res.lignes)
             url_yt = f"https://youtu.be/{video_id}" if video_id else ""
             quota_tracker.enregistrer_upload_orchestrateur(
-                nb_playlists=len(playlist_ids),
+                nb_playlists=len(playlists_ok) if envoi_incomplet else len(playlist_ids),
                 avec_miniature=a_miniature,
             )
             resume_quota = quota_tracker.obtenir_resume()
@@ -4299,6 +4473,7 @@ def lancer_upload_go(streamer_cfg, chemin_video, nom_fichier_seul):
                 visibilite=priv,
                 taille_mo=taille_totale_mo,
                 statut_upload="uploade",
+                octets_uploades=octets_video,
             )
             with lock_state:
                 derniers_uploads.append({
@@ -4308,7 +4483,7 @@ def lancer_upload_go(streamer_cfg, chemin_video, nom_fichier_seul):
                     "fichier": nom_fichier_seul,
                     "video_id": video_id,
                     "url_youtube": url_yt,
-                    "playlists": [pid for _, pid in playlists_ok] or playlist_ids,
+                    "playlists": [pid for _, pid in playlists_ok] or ([] if envoi_incomplet else playlist_ids),
                     "chapitres_nb": nb_chapitres,
                     "visibilite": priv,
                     "type_capture": entree_cat.get("type_capture", ""),
@@ -4321,6 +4496,8 @@ def lancer_upload_go(streamer_cfg, chemin_video, nom_fichier_seul):
 
             pipeline_tracker.update_meta(jid_up, video_id=video_id, url_youtube=url_yt)
             up_det = f"{video_id} · {taille_totale_mo:.1f} MB" if video_id else f"{taille_totale_mo:.1f} MB"
+            if envoi_incomplet:
+                up_det += " · check thumbnail/playlists"
             pipeline_tracker.complete_step(jid_up, "youtube_upload", detail=up_det)
             pipeline_tracker.finish_job(
                 jid_up,
@@ -4337,7 +4514,7 @@ def lancer_upload_go(streamer_cfg, chemin_video, nom_fichier_seul):
                 f"({resume_quota['pourcentage']}%)"
             )
             discord_notifier.notifier_upload_reussi(
-                titre=titre,
+                titre=f"{titre} (check thumbnail/playlists)" if envoi_incomplet else titre,
                 video_id=video_id,
                 url_youtube=url_yt,
                 taille_mo=taille_totale_mo,
@@ -4377,6 +4554,10 @@ def lancer_upload_go(streamer_cfg, chemin_video, nom_fichier_seul):
             )
             return False, type_quota, resume
     except Exception as e:
+        if id_confirme:
+            logger.error(f"[Upload] Error after YouTube confirmed {id_confirme}, video will NOT be sent again: {e}")
+            pipeline_tracker.finish_job(jid_up, status="done", outcome="done", detail=id_confirme)
+            return True, None, ""
         pipeline_tracker.fail_step(jid_up, "youtube_upload", detail=str(e)[:120])
         logger.error(f"[Upload] Exception running youtubeuploader: {e}")
         return False, None, str(e)

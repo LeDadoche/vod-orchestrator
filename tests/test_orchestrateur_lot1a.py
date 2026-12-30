@@ -62,6 +62,7 @@ def orch_isole(tmp_path):
     orch.discord_notifier.chemin_secrets = orch.FICHIER_SECRETS
     orch.healthcheck_pinger.chemin_secrets = orch.FICHIER_SECRETS
     orch.FICHIER_HISTORIQUE = str(tmp_path / "historique_vods.json")
+    orch.FICHIER_VOD_CATALOG = str(tmp_path / "vod_catalog.json")
     orch.FICHIER_STATE = str(tmp_path / "state.json")
     orch.FICHIER_QUOTA = str(tmp_path / "quota_usage.json")
     orch.FICHIER_PID = str(tmp_path / "orchestrateur.pid")
@@ -75,6 +76,7 @@ def orch_isole(tmp_path):
 
     orch.quota_tracker = orch.YouTubeQuotaTracker(orch.FICHIER_QUOTA, limite_journaliere=10000)
     orch._cache_historique.clear()
+    orch._cache_vod_catalog.clear()
     orch.failed_retries.clear()
     orch.en_attente_vod.clear()
     orch.enregistrements_en_cours.clear()
