@@ -119,7 +119,7 @@ def test_discord_custom_config_and_15_events_api(tmp_path, monkeypatch):
         with urllib.request.urlopen(f"{base}/api/discord/config", timeout=5) as r:
             schema = json.loads(r.read().decode("utf-8"))
         ids = {e["id"] for e in schema["evenements"]}
-        assert len(ids) == 15
+        assert len(ids) == 16
         for attendu in (
             "live_demarre",
             "live_termine",
@@ -134,6 +134,7 @@ def test_discord_custom_config_and_15_events_api(tmp_path, monkeypatch):
             "disque_bas",
             "auth_expire",
             "nouvelles_maps",
+            "guetteur",
             "backup_cree",
             "demarrage_arret",
         ):

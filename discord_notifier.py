@@ -209,6 +209,18 @@ EVENEMENTS_DISCORD_DEFAUT = {
         "vars": ["contexte", "detail"],
         "exemple": {"contexte": "youtubeuploader", "detail": "invalid_grant: Token has been expired or revoked"},
     },
+    "guetteur": {
+        "label": "Twitch watcher on the router down or recovered",
+        "groupe": "Critical Alerts",
+        "actif": True,
+        "canal": "alertes",
+        "mention": False,
+        "couleur": COULEUR_WARN,
+        "titre": "📡 Twitch watcher: {etat}",
+        "corps": "{detail}",
+        "vars": ["etat", "detail"],
+        "exemple": {"etat": "problem", "detail": "The router does not answer."},
+    },
     "nouvelles_maps": {
         "label": "New OW2 map(s) detected by OverFast",
         "groupe": "Maintenance & System",
@@ -328,7 +340,7 @@ class DiscordNotifier:
         if "discord_notif_backup" in cfg:
             base["backup_cree"]["actif"] = self.notif_backup
         if "discord_notif_alertes" in cfg and not self.notif_alertes:
-            for k in ("upload_echec_definitif", "quota_bloque", "disque_bas", "auth_expire", "nouvelles_maps"):
+            for k in ("upload_echec_definitif", "quota_bloque", "disque_bas", "auth_expire", "guetteur", "nouvelles_maps"):
                 base[k]["actif"] = False
 
         custom = cfg.get("discord_events")
@@ -798,6 +810,9 @@ class DiscordNotifier:
             dedupe_key=f"auth:{contexte}",
             cooldown_sec=3600,
         )
+
+    def notifier_guetteur(self, etat, detail):
+        return self._emettre_evenement("guetteur", {"etat": str(etat), "detail": str(detail)[:350]})
 
     def notifier_nouvelles_maps_overfast(self, ajoutees):
         if not ajoutees:

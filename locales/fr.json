@@ -723,6 +723,7 @@
       "quota_repris": "Blocage quota YouTube levé",
       "disque_bas": "Espace disque critique",
       "auth_expire": "Token OAuth ou cookies yt-dlp expirés",
+      "guetteur": "Guetteur Twitch du routeur en panne ou rétabli",
       "nouvelles_maps": "Nouvelle(s) map(s) OW2 détectée(s) par OverFast",
       "backup_cree": "Sauvegarde critique enregistrée",
       "demarrage_arret": "Démarrage ou arrêt de l'orchestrateur"
@@ -738,6 +739,13 @@
     "builtin_badge": "Intégrée",
     "custom_badge": "Personnalisée",
     "custom_note": "Source personnalisée",
+    "watcher": {
+      "ok": "Guetteur actif",
+      "unreachable": "Routeur injoignable",
+      "outdated": "Guetteur à réinstaller",
+      "twitch_silent": "Twitch injoignable depuis le routeur",
+      "missing_channels": "Chaînes non suivies"
+    },
     "vodvod_note": "API native VodVod.top (retourne les broadcast_ids et horodatages des streams non publiés ou sub-only).",
     "url_aria": "URL {name}",
     "types": {

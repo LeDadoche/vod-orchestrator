@@ -723,6 +723,7 @@
       "quota_repris": "YouTube quota block cleared",
       "disque_bas": "Critical free disk space",
       "auth_expire": "OAuth token or yt-dlp cookies expired",
+      "guetteur": "Twitch watcher on the router down or recovered",
       "nouvelles_maps": "New OW2 map(s) detected by OverFast",
       "backup_cree": "Critical backup created",
       "demarrage_arret": "Orchestrator startup or shutdown"
@@ -738,6 +739,13 @@
     "builtin_badge": "Built-in",
     "custom_badge": "Custom",
     "custom_note": "Custom source",
+    "watcher": {
+      "ok": "Watcher running",
+      "unreachable": "Router unreachable",
+      "outdated": "Watcher needs reinstalling",
+      "twitch_silent": "Twitch unreachable from the router",
+      "missing_channels": "Channels not followed"
+    },
     "vodvod_note": "Native VodVod.top API (returns unpublished / sub-only broadcast_ids and timestamps).",
     "url_aria": "URL {name}",
     "types": {

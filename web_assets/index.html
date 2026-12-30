@@ -4318,6 +4318,7 @@ function rendreSourcesTwitch() {
         </label>
         <span class="badge info">${esc(libelleTypeSourceTwitch(s.type))}</span>
         <span class="badge ${s.builtin ? 'unlisted' : 'public'}">${esc(s.builtin ? t('twitch.builtin_badge') : t('twitch.custom_badge'))}</span>
+        ${s.watcher ? `<span class="badge ${s.watcher.state === 'ok' ? 'public' : 'warn'}" title="${esc(s.watcher.detail)}">${esc(t(`twitch.watcher.${s.watcher.state}`))}</span>` : ''}
         ${tipHtml(noteSourceTwitch(s))}
       </div>
       <div class="tw-src-url">

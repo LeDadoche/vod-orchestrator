@@ -57,6 +57,7 @@ from discord_notifier import DiscordNotifier, EVENEMENTS_DISCORD_DEFAUT
 from pipeline_tracker import PipelineTracker
 from process_runner import normaliser_progression_pipeline
 from system_health import SystemMetricsCollector, HealthcheckPinger
+import watcher_health
 
 logger = logging.getLogger("OrchestrateurVOD.WebUI")
 
@@ -1864,12 +1865,24 @@ class WebUIContext:
             for s in self.lire_streamers()
             if str(s.get("plateforme", "")).lower() == "twitch" and str(s.get("id_ou_url") or "").strip()
         ]
+        sources = normaliser_sources_twitch(cfg.get("twitch_recovery_sources"))
+        resultats = self.orch.watcher_monitor.results() if self.orch is not None else {}
+        for s in sources:
+            for base in watcher_health.watcher_bases([s]):
+                if base in resultats:
+                    s["watcher"] = {k: resultats[base][k] for k in ("state", "detail")}
         return {
-            "sources": normaliser_sources_twitch(cfg.get("twitch_recovery_sources")),
+            "sources": sources,
             "types": list(TYPES_SOURCES_TWITCH),
             "default_login": twitch_logins[0] if twitch_logins else "mn3",
             "twitch_logins": twitch_logins,
         }
+
+    def chaines_pour_guetteur(self, ip):
+        """Twitch logins served without a token, but only to the router hosting a configured watcher."""
+        if not watcher_health.is_watcher_address(ip, self.lire_config().get("twitch_recovery_sources")):
+            return None
+        return watcher_health.twitch_logins(self.lire_streamers())
 
     def enregistrer_sources_twitch(self, sources_brutes):
         from twitch_recovery import normaliser_sources_twitch
@@ -2272,6 +2285,11 @@ def _creer_handler(ctx: WebUIContext):
             path = parsed.path
             if self._servir_asset_pwa_public(path):
                 return
+            if path == "/api/watcher/channels":
+                chaines = ctx.chaines_pour_guetteur(self.client_address[0])
+                if chaines is not None:
+                    self._envoyer_json({"chaines": chaines})
+                    return
             if not self._verifier_auth():
                 return
             self._vider_corps()

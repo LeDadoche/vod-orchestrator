@@ -118,6 +118,22 @@ python backup_critique.py --output-dir ./backups_critiques --keep 14
 python backup_critique.py --verify ./backups_critiques/<archive>.tar.gz
 ```
 
+### Optional: 24/7 Twitch Watcher on a GL.iNet / OpenWrt Router
+
+When the host computer is off, live starts are missed and hidden Twitch VODs can only be found through a third-party indexer. The small shell script in [guetteur/](guetteur/) runs on an always-on router: every 2 minutes it asks the official Twitch API which configured channels are live, and it publishes the stream ID and start time of each finished stream on the LAN.
+
+```bash
+# Install or update (reads secrets.json and streamers.json, then connects over SSH)
+python guetteur/installer_guetteur.py
+
+python guetteur/installer_guetteur.py --statut         # show the watcher state
+python guetteur/installer_guetteur.py --desinstaller   # remove everything
+```
+
+Then add `http://<router>/guetteur/{login}.json` as a custom Twitch recovery source in the Web UI. The router fetches the channel list from the running application, so new channels are followed automatically. The application never gets access to the router; it checks the watcher every 5 minutes and sends a Discord alert when a problem lasts.
+
+The Twitch API credentials are copied to the router and are readable only by its administrator. Developed for a GL.iNet Flint 2.
+
 ### Linux `systemd` Deployment
 
 Ready-to-edit unit files are included: [orchestrateur-vod.service](orchestrateur-vod.service), [orchestrateur-vod-backup.service](orchestrateur-vod-backup.service), and [orchestrateur-vod-backup.timer](orchestrateur-vod-backup.timer). See [MIGRATION_LINUX_USFF.md](MIGRATION_LINUX_USFF.md) for the full Linux setup guide.

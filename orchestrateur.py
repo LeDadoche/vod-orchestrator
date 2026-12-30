@@ -17,6 +17,7 @@ from datetime import datetime, timezone, timedelta
 from twitch_recovery import TwitchHelixClient, TwitchRecoveryManager
 from discord_notifier import DiscordNotifier
 from system_health import SystemMetricsCollector, HealthcheckPinger
+from watcher_health import WatcherMonitor
 from vod_common import (
     LectureJsonErreur,
     VerrouInstanceUnique,
@@ -360,6 +361,11 @@ system_health = SystemMetricsCollector(BASE_DIR, intervalle_sec=5.0, maxlen=720)
 healthcheck_pinger = HealthcheckPinger(
     FICHIER_SECRETS,
     intervalle_sec=int(CFG.get("healthchecks_intervalle_sec", 300)),
+)
+watcher_monitor = WatcherMonitor(
+    read_sources=lambda: CFG.get("twitch_recovery_sources"),
+    read_streamers=lambda: charger_streamers().values(),
+    notifier=discord_notifier,
 )
 
 
@@ -5162,6 +5168,7 @@ def boucle_principale():
 
     system_health.demarrer()
     healthcheck_pinger.demarrer()
+    watcher_monitor.start()
 
     serveur_web = None
     if WEB_UI_ACTIVER:
@@ -5342,6 +5349,7 @@ def boucle_principale():
         rattrapage_wake_event.set()
         system_health.arreter()
         healthcheck_pinger.arreter()
+        watcher_monitor.stop()
         if serveur_web is not None:
             try:
                 serveur_web.arreter()

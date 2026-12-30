@@ -223,7 +223,7 @@ def test_backend_messages_neutral_english():
     personal_en_re = re.compile(r"\b(you|your|yours|yourself)\b", re.IGNORECASE)
     french_accents = re.compile(r"[àâäéèêëîïôöùûüçÀÂÄÉÈÊËÎÏÔÖÙÛÜÇ]")
 
-    assert len(discord_notifier.EVENEMENTS_DISCORD_DEFAUT) == 15
+    assert len(discord_notifier.EVENEMENTS_DISCORD_DEFAUT) == 16
     for eid, ev in discord_notifier.EVENEMENTS_DISCORD_DEFAUT.items():
         for field in ("label", "groupe", "titre", "corps"):
             txt = ev[field]
